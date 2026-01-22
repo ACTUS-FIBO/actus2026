@@ -6,6 +6,8 @@
 -- from IFEMA Section 4, establishing the conditions each party affirms.
 -- =============================================================================
 
+IMPORT ifema-definitions (Party, Currency, DesignatedOffice, EventOfDefault)
+
 § `IFEMA Section 4 Representations Warranties and Covenants`
 
 -- =============================================================================

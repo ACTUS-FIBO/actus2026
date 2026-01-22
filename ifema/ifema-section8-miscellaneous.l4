@@ -6,6 +6,8 @@
 -- Section 8, covering administrative and operational matters.
 -- =============================================================================
 
+IMPORT ifema-definitions (Party, Currency, DesignatedOffice, Agreement, CurrencyObligation)
+
 § `IFEMA Section 8 Miscellaneous`
 
 -- =============================================================================

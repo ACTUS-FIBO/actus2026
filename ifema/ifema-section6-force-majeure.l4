@@ -6,6 +6,8 @@
 -- from IFEMA Section 6.
 -- =============================================================================
 
+IMPORT ifema-definitions (Party, Currency, DesignatedOffice, CurrencyObligation)
+
 § `IFEMA Section 6 Force Majeure`
 
 -- =============================================================================
