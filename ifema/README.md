@@ -136,8 +136,7 @@ ifema-main.l4
 Each file includes `#EVAL` statements for constitutive logic and `#TRACE` statements for regulative provisions. Run with:
 
 ```bash
-jl4 typecheck ifema/*.l4
-jl4 eval ifema/ifema-main.l4
+jl4-cli ifema/ifema-main.l4
 ```
 
 ## Source Document
