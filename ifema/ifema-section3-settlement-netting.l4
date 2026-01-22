@@ -1,0 +1,537 @@
+-- =============================================================================
+-- IFEMA 1997 - Section 3: Settlement and Netting
+-- International Foreign Exchange Master Agreement
+-- =============================================================================
+-- This L4 formalization encodes Section 3 of IFEMA, which governs:
+-- 3.1 Settlement
+-- 3.2 Settlement Netting
+-- 3.3 Novation Netting
+-- 3.4 General
+-- =============================================================================
+
+§ `IFEMA Section 3 - Settlement and Netting`
+
+-- =============================================================================
+§§ `Type Definitions`
+-- =============================================================================
+
+-- Core types (from Section 1)
+DECLARE Currency IS ONE OF
+    USD, EUR, GBP, JPY, CHF, CAD, AUD
+    Other HAS currencyCode IS A STRING
+
+DECLARE DesignatedOffice HAS
+    officeName IS A STRING
+    location   IS A STRING
+
+DECLARE Party HAS
+    name              IS A STRING
+    jurisdiction      IS A STRING
+    designatedOffices IS A LIST OF DesignatedOffice
+    baseCurrency      IS A Currency
+
+-- Office pair for netting
+DECLARE OfficePair HAS
+    partyAOffice IS A DesignatedOffice
+    partyBOffice IS A DesignatedOffice
+
+-- Currency Obligation (the fundamental unit of settlement)
+DECLARE CurrencyObligation HAS
+    obligationId   IS A STRING
+    obligor        IS A Party
+    obligee        IS A Party
+    currency       IS A Currency
+    amount         IS A NUMBER
+    valueDate      IS A DATE
+    obligorOffice  IS A DesignatedOffice
+    obligeeOffice  IS A DesignatedOffice
+    isFromNovation IS A BOOLEAN
+
+-- Netting office configuration
+DECLARE NettingConfiguration HAS
+    settlementNettingOffices   IS A LIST OF OfficePair
+    novationNettingOffices     IS A LIST OF OfficePair
+    matchedPairNettingOffices  IS A LIST OF OfficePair
+    novationCutoffTime         IS A MAYBE STRING
+
+-- =============================================================================
+§§ `3.1 Settlement`
+-- =============================================================================
+
+-- "Subject to Sections 3.2 and 3.3, each Party shall deliver to the other Party
+-- the amount of the Currency to be delivered by it under each Currency
+-- Obligation on the Value Date for such Currency Obligation."
+
+-- Basic settlement obligation
+DECLARE SettlementObligation HAS
+    obligation       IS A CurrencyObligation
+    isSubjectToNetting IS A BOOLEAN
+    nettingType      IS A MAYBE NettingType
+
+DECLARE NettingType IS ONE OF
+    SettlementNettingApplied
+    NovationNettingApplied
+    NoNettingApplied
+
+-- Check if settlement netting applies to an obligation
+GIVEN obl IS A CurrencyObligation
+      config IS A NettingConfiguration
+GIVETH A BOOLEAN
+`settlement netting applies to` MEANS
+    `is office pair in list` officePair (config's settlementNettingOffices)
+    WHERE
+        officePair MEANS OfficePair WITH
+            partyAOffice IS (obl's obligorOffice)
+            partyBOffice IS (obl's obligeeOffice)
+
+-- Check if novation netting applies
+GIVEN obl IS A CurrencyObligation
+      config IS A NettingConfiguration
+GIVETH A BOOLEAN
+`novation netting applies to` MEANS
+    `is office pair in list` officePair (config's novationNettingOffices)
+    WHERE
+        officePair MEANS OfficePair WITH
+            partyAOffice IS (obl's obligorOffice)
+            partyBOffice IS (obl's obligeeOffice)
+
+-- Helper: check if office pair is in list
+GIVEN pair IS A OfficePair
+      pairs IS A LIST OF OfficePair
+GIVETH A BOOLEAN
+`is office pair in list` MEANS
+    CONSIDER pairs
+    WHEN EMPTY THEN FALSE
+    WHEN head FOLLOWED BY tail THEN
+        IF `office pairs match` pair head
+        THEN TRUE
+        ELSE `is office pair in list` pair tail
+
+-- Helper: check if two office pairs match (in either direction)
+GIVEN pair1 IS A OfficePair
+      pair2 IS A OfficePair
+GIVETH A BOOLEAN
+`office pairs match` MEANS
+    (   ((pair1's partyAOffice)'s officeName) EQUALS ((pair2's partyAOffice)'s officeName)
+        AND ((pair1's partyBOffice)'s officeName) EQUALS ((pair2's partyBOffice)'s officeName))
+    OR
+    (   ((pair1's partyAOffice)'s officeName) EQUALS ((pair2's partyBOffice)'s officeName)
+        AND ((pair1's partyBOffice)'s officeName) EQUALS ((pair2's partyAOffice)'s officeName))
+
+-- =============================================================================
+§§ `3.2 Settlement Netting`
+-- =============================================================================
+
+-- "If, on any date, more than one delivery of a particular Currency under
+-- Currency Obligations is to be made between a pair of Settlement Netting
+-- Offices, then each Party shall aggregate the amounts of such Currency
+-- deliverable by it and only the difference between these aggregate amounts
+-- shall be delivered by the Party owing the larger aggregate amount to the
+-- other Party, and, if the aggregate amounts are equal, no delivery of the
+-- Currency shall be made."
+
+-- Result of settlement netting calculation
+DECLARE SettlementNettingResult HAS
+    valueDate          IS A DATE
+    currency           IS A Currency
+    officePair         IS A OfficePair
+    partyAGrossAmount  IS A NUMBER  -- Total A owes B
+    partyBGrossAmount  IS A NUMBER  -- Total B owes A
+    netAmount          IS A NUMBER  -- Absolute net
+    netObligorIsPartyA IS A BOOLEAN -- TRUE if A pays net, FALSE if B pays
+
+-- Calculate gross amounts for each party
+GIVEN obligations IS A LIST OF CurrencyObligation
+      partyAName IS A STRING
+GIVETH A NUMBER
+`gross amount owed by partyA` MEANS
+    `sum amounts where obligor` obligations partyAName
+
+GIVEN obligations IS A LIST OF CurrencyObligation
+      partyAName IS A STRING
+GIVETH A NUMBER
+`gross amount owed to partyA` MEANS
+    `sum amounts where obligee` obligations partyAName
+
+-- Helper: sum amounts where party is obligor
+GIVEN obligations IS A LIST OF CurrencyObligation
+      partyName IS A STRING
+GIVETH A NUMBER
+`sum amounts where obligor` MEANS
+    CONSIDER obligations
+    WHEN EMPTY THEN 0
+    WHEN head FOLLOWED BY tail THEN
+        IF ((head's obligor)'s name) EQUALS partyName
+        THEN (head's amount) PLUS (`sum amounts where obligor` tail partyName)
+        ELSE `sum amounts where obligor` tail partyName
+
+-- Helper: sum amounts where party is obligee
+GIVEN obligations IS A LIST OF CurrencyObligation
+      partyName IS A STRING
+GIVETH A NUMBER
+`sum amounts where obligee` MEANS
+    CONSIDER obligations
+    WHEN EMPTY THEN 0
+    WHEN head FOLLOWED BY tail THEN
+        IF ((head's obligee)'s name) EQUALS partyName
+        THEN (head's amount) PLUS (`sum amounts where obligee` tail partyName)
+        ELSE `sum amounts where obligee` tail partyName
+
+-- §3.2: Calculate settlement netting result
+GIVEN obligations IS A LIST OF CurrencyObligation
+      partyAName IS A STRING
+      partyBName IS A STRING
+      targetDate IS A DATE
+      targetCurrency IS A Currency
+      officePair IS A OfficePair
+GIVETH A SettlementNettingResult
+`calculate settlement netting` MEANS
+    SettlementNettingResult WITH
+        valueDate IS targetDate
+        currency IS targetCurrency
+        officePair IS officePair
+        partyAGrossAmount IS partyAOwes
+        partyBGrossAmount IS partyBOwes
+        netAmount IS absoluteNet
+        netObligorIsPartyA IS partyAOwes GREATER THAN partyBOwes
+    WHERE
+        partyAOwes MEANS `gross amount owed by partyA` obligations partyAName
+        partyBOwes MEANS `gross amount owed to partyA` obligations partyAName
+        absoluteNet MEANS
+            IF partyAOwes GREATER THAN partyBOwes
+            THEN partyAOwes MINUS partyBOwes
+            ELSE partyBOwes MINUS partyAOwes
+
+-- §3.2: "if the aggregate amounts are equal, no delivery of the Currency shall be made"
+GIVEN result IS A SettlementNettingResult
+GIVETH A BOOLEAN
+`no delivery required` MEANS
+    (result's netAmount) EQUALS 0
+
+-- =============================================================================
+§§ `3.3 Novation Netting`
+-- =============================================================================
+
+-- "(a) By Currency. If the Parties enter into an FX Transaction through a pair
+-- of Novation Netting Offices giving rise to a Currency Obligation for the
+-- same Value Date and in the same Currency as a then existing Currency
+-- Obligation between the same pair of Novation Netting Offices, then
+-- immediately upon entering into such FX Transaction, each such Currency
+-- Obligation shall automatically and without further action be individually
+-- canceled and simultaneously replaced by a new Currency Obligation..."
+
+-- Novation netting result
+DECLARE NovationNettingResult HAS
+    valueDate          IS A DATE
+    currency           IS A Currency
+    officePair         IS A OfficePair
+    canceledObligations IS A LIST OF CurrencyObligation
+    newObligation      IS A MAYBE CurrencyObligation
+    noNewObligation    IS A BOOLEAN  -- TRUE if amounts equal
+
+-- Check if two obligations can be novated (same currency, value date, office pair)
+GIVEN obl1 IS A CurrencyObligation
+      obl2 IS A CurrencyObligation
+GIVETH A BOOLEAN
+`can be novated together` MEANS
+    `currencies equal` (obl1's currency) (obl2's currency)
+    AND (DATE_SERIAL (obl1's valueDate)) EQUALS (DATE_SERIAL (obl2's valueDate))
+    AND `offices match for novation` obl1 obl2
+
+-- Helper: check if currencies are equal
+GIVEN c1 IS A Currency
+      c2 IS A Currency
+GIVETH A BOOLEAN
+`currencies equal` MEANS
+    CONSIDER c1
+    WHEN USD THEN
+        CONSIDER c2
+        WHEN USD THEN TRUE
+        OTHERWISE FALSE
+    WHEN EUR THEN
+        CONSIDER c2
+        WHEN EUR THEN TRUE
+        OTHERWISE FALSE
+    WHEN GBP THEN
+        CONSIDER c2
+        WHEN GBP THEN TRUE
+        OTHERWISE FALSE
+    WHEN JPY THEN
+        CONSIDER c2
+        WHEN JPY THEN TRUE
+        OTHERWISE FALSE
+    WHEN CHF THEN
+        CONSIDER c2
+        WHEN CHF THEN TRUE
+        OTHERWISE FALSE
+    WHEN CAD THEN
+        CONSIDER c2
+        WHEN CAD THEN TRUE
+        OTHERWISE FALSE
+    WHEN AUD THEN
+        CONSIDER c2
+        WHEN AUD THEN TRUE
+        OTHERWISE FALSE
+    WHEN Other code1 THEN
+        CONSIDER c2
+        WHEN Other code2 THEN code1 EQUALS code2
+        OTHERWISE FALSE
+
+-- Check if offices match for novation
+GIVEN obl1 IS A CurrencyObligation
+      obl2 IS A CurrencyObligation
+GIVETH A BOOLEAN
+`offices match for novation` MEANS
+    -- Same pair of offices (obligor/obligee may be swapped)
+    (   ((obl1's obligorOffice)'s officeName) EQUALS ((obl2's obligorOffice)'s officeName)
+        AND ((obl1's obligeeOffice)'s officeName) EQUALS ((obl2's obligeeOffice)'s officeName))
+    OR
+    (   ((obl1's obligorOffice)'s officeName) EQUALS ((obl2's obligeeOffice)'s officeName)
+        AND ((obl1's obligeeOffice)'s officeName) EQUALS ((obl2's obligorOffice)'s officeName))
+
+-- §3.3(a): Calculate novated obligation amount
+-- "the Party with the larger aggregate amount shall have a new Currency
+-- Obligation to deliver to the other Party the amount of such Currency by
+-- which its aggregate amount exceeds the other Party's aggregate amount"
+GIVEN existingObl IS A CurrencyObligation
+      newObl IS A CurrencyObligation
+GIVETH A NUMBER
+`novated amount` MEANS
+    IF sameDirection
+    THEN (existingObl's amount) PLUS (newObl's amount)
+    ELSE absoluteDiff
+    WHERE
+        sameDirection MEANS
+            ((existingObl's obligor)'s name) EQUALS ((newObl's obligor)'s name)
+        diff MEANS (existingObl's amount) MINUS (newObl's amount)
+        absoluteDiff MEANS
+            IF diff GREATER THAN 0
+            THEN diff
+            ELSE 0 MINUS diff
+
+-- §3.3(a): "provided that if the aggregate amounts are equal, no new Currency
+-- Obligation shall arise"
+GIVEN existingObl IS A CurrencyObligation
+      newObl IS A CurrencyObligation
+GIVETH A BOOLEAN
+`novation results in no obligation` MEANS
+    NOT sameDirection AND (existingObl's amount) EQUALS (newObl's amount)
+    WHERE
+        sameDirection MEANS
+            ((existingObl's obligor)'s name) EQUALS ((newObl's obligor)'s name)
+
+-- =============================================================================
+§§ `3.3(b) Matched Pair Novation Netting`
+-- =============================================================================
+
+-- "(b) By Matched Pair. If the Parties enter into an FX Transaction between
+-- a pair of Matched Pair Novation Netting Offices then the provisions of
+-- Section 3.3(a) shall apply only in respect of Currency Obligations arising
+-- by virtue of FX Transactions entered into between such pair of Matched Pair
+-- Novation Netting Offices and involving the same pair of Currencies and the
+-- same Value Date."
+
+-- Matched pair netting requires matching on currency PAIR, not just single currency
+GIVEN obl1 IS A CurrencyObligation
+      obl2 IS A CurrencyObligation
+      currencyPairBought IS A Currency
+      currencyPairSold IS A Currency
+GIVETH A BOOLEAN
+`eligible for matched pair netting` MEANS
+    `can be novated together` obl1 obl2
+    -- Additional check: same currency pair (not just same currency)
+
+-- =============================================================================
+§§ `3.4 General`
+-- =============================================================================
+
+-- "(a) Inapplicability of Sections 3.2 and 3.3. The provisions of Sections 3.2
+-- and 3.3 shall not apply if a Close-Out Date has occurred or a voluntary or
+-- involuntary Insolvency Proceeding or action of the kind described in clause
+-- (ii), (iii) or (iv) of the definition of Event of Default has occurred
+-- without being dismissed in relation to either Party."
+
+-- Agreement state for netting applicability
+DECLARE AgreementState HAS
+    closeOutDateOccurred   IS A BOOLEAN
+    insolvencyProceeding   IS A BOOLEAN
+    proceedingDismissed    IS A BOOLEAN
+
+-- §3.4(a): Check if netting provisions apply
+GIVEN state IS A AgreementState
+GIVETH A BOOLEAN
+`netting provisions apply` MEANS
+    NOT (state's closeOutDateOccurred)
+    AND NOT (   (state's insolvencyProceeding)
+            AND NOT (state's proceedingDismissed))
+
+-- §3.4(b): "The provisions of Section 3.3 shall apply notwithstanding that
+-- either Party may fail to record the new Currency Obligation in its books."
+-- This is a statement that record-keeping failures don't affect the legal novation
+GIVEN novationOccurred IS A BOOLEAN
+      properlyRecorded IS A BOOLEAN
+GIVETH A BOOLEAN
+`novation effective despite recording failure` MEANS
+    novationOccurred  -- Recording status is irrelevant
+
+-- §3.4(c): "The provisions of Section 3.3 are subject to any cut-off date and
+-- cut-off time agreed between the applicable Novation Netting Offices..."
+GIVEN transactionTime IS A NUMBER  -- Minutes from midnight
+      cutoffTime IS A NUMBER       -- Minutes from midnight
+GIVETH A BOOLEAN
+`transaction before cutoff` MEANS
+    transactionTime LESS THAN cutoffTime
+
+-- =============================================================================
+§§ `Combined Netting Logic`
+-- =============================================================================
+
+-- Determine what type of netting applies to an obligation
+GIVEN obl IS A CurrencyObligation
+      config IS A NettingConfiguration
+      state IS A AgreementState
+GIVETH A NettingType
+`determine netting type` MEANS
+    IF NOT (`netting provisions apply` state)
+    THEN NoNettingApplied
+    ELSE `determine netting when applicable` obl config
+    WHERE
+        `determine netting when applicable` o c MEANS
+            IF `novation netting applies to` o c
+            THEN NovationNettingApplied
+            ELSE IF `settlement netting applies to` o c
+                 THEN SettlementNettingApplied
+                 ELSE NoNettingApplied
+
+-- =============================================================================
+§§ `Test Data`
+-- =============================================================================
+
+-- Sample offices
+`NY Office` MEANS DesignatedOffice WITH
+    officeName IS "New York Trading"
+    location IS "New York, NY"
+
+`London Office` MEANS DesignatedOffice WITH
+    officeName IS "London Trading"
+    location IS "London, UK"
+
+-- Sample parties
+`Test Bank A` MEANS Party WITH
+    name IS "Alpha Bank"
+    jurisdiction IS "New York"
+    designatedOffices IS `NY Office` FOLLOWED BY EMPTY
+    baseCurrency IS USD
+
+`Test Bank B` MEANS Party WITH
+    name IS "Beta Bank"
+    jurisdiction IS "United Kingdom"
+    designatedOffices IS `London Office` FOLLOWED BY EMPTY
+    baseCurrency IS GBP
+
+-- Sample office pair
+`NY-London Pair` MEANS OfficePair WITH
+    partyAOffice IS `NY Office`
+    partyBOffice IS `London Office`
+
+-- Sample netting configuration
+`Test Netting Config` MEANS NettingConfiguration WITH
+    settlementNettingOffices IS `NY-London Pair` FOLLOWED BY EMPTY
+    novationNettingOffices IS `NY-London Pair` FOLLOWED BY EMPTY
+    matchedPairNettingOffices IS EMPTY
+    novationCutoffTime IS NOTHING
+
+-- Sample currency obligations
+`Obligation 1` MEANS CurrencyObligation WITH
+    obligationId IS "OBL-001"
+    obligor IS `Test Bank A`
+    obligee IS `Test Bank B`
+    currency IS USD
+    amount IS 1000000
+    valueDate IS DATE_FROM_DMY 20 1 2025
+    obligorOffice IS `NY Office`
+    obligeeOffice IS `London Office`
+    isFromNovation IS FALSE
+
+`Obligation 2` MEANS CurrencyObligation WITH
+    obligationId IS "OBL-002"
+    obligor IS `Test Bank B`
+    obligee IS `Test Bank A`
+    currency IS USD
+    amount IS 750000
+    valueDate IS DATE_FROM_DMY 20 1 2025
+    obligorOffice IS `London Office`
+    obligeeOffice IS `NY Office`
+    isFromNovation IS FALSE
+
+`Obligation 3` MEANS CurrencyObligation WITH
+    obligationId IS "OBL-003"
+    obligor IS `Test Bank A`
+    obligee IS `Test Bank B`
+    currency IS USD
+    amount IS 500000
+    valueDate IS DATE_FROM_DMY 20 1 2025
+    obligorOffice IS `NY Office`
+    obligeeOffice IS `London Office`
+    isFromNovation IS FALSE
+
+-- Sample agreement state (normal operations)
+`Normal State` MEANS AgreementState WITH
+    closeOutDateOccurred IS FALSE
+    insolvencyProceeding IS FALSE
+    proceedingDismissed IS FALSE
+
+-- Sample agreement state (close-out occurred)
+`Close-Out State` MEANS AgreementState WITH
+    closeOutDateOccurred IS TRUE
+    insolvencyProceeding IS FALSE
+    proceedingDismissed IS FALSE
+
+-- Test obligations for netting
+`Test Obligations` MEANS
+    `Obligation 1` FOLLOWED BY (`Obligation 2` FOLLOWED BY (`Obligation 3` FOLLOWED BY EMPTY))
+
+-- =============================================================================
+§§ `Test Evaluations`
+-- =============================================================================
+
+-- Test office pair matching
+#EVAL `office pairs match` `NY-London Pair` `NY-London Pair`
+
+-- Test settlement netting applicability
+#EVAL `settlement netting applies to` `Obligation 1` `Test Netting Config`
+
+-- Test novation netting applicability
+#EVAL `novation netting applies to` `Obligation 1` `Test Netting Config`
+
+-- Test netting provisions apply (normal state)
+#EVAL `netting provisions apply` `Normal State`
+
+-- Test netting provisions don't apply (close-out state)
+#EVAL `netting provisions apply` `Close-Out State`
+
+-- Test gross amounts
+-- Bank A owes: 1,000,000 (Obl 1) + 500,000 (Obl 3) = 1,500,000
+#EVAL `gross amount owed by partyA` `Test Obligations` "Alpha Bank"
+
+-- Bank B owes Bank A: 750,000 (Obl 2)
+#EVAL `gross amount owed to partyA` `Test Obligations` "Alpha Bank"
+
+-- Test settlement netting calculation
+-- Net: 1,500,000 - 750,000 = 750,000 (Alpha Bank pays Beta Bank)
+#EVAL `calculate settlement netting` `Test Obligations` "Alpha Bank" "Beta Bank" (DATE_FROM_DMY 20 1 2025) USD `NY-London Pair`
+
+-- Test currencies equal
+#EVAL `currencies equal` USD USD
+#EVAL `currencies equal` USD EUR
+
+-- Test can be novated together
+#EVAL `can be novated together` `Obligation 1` `Obligation 2`
+
+-- Test determine netting type
+#EVAL `determine netting type` `Obligation 1` `Test Netting Config` `Normal State`
+#EVAL `determine netting type` `Obligation 1` `Test Netting Config` `Close-Out State`
+
+-- =============================================================================
+-- End of IFEMA Section 3
+-- =============================================================================

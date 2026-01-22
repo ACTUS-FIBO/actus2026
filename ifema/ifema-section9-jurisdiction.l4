@@ -1,0 +1,334 @@
+-- =============================================================================
+-- IFEMA 1997 - Section 9: Law and Jurisdiction
+-- International Foreign Exchange Master Agreement
+-- =============================================================================
+-- This L4 formalization encodes the law and jurisdiction provisions from
+-- IFEMA Section 9.
+-- =============================================================================
+
+IMPORT ifema-definitions (Party, Currency)
+
+§ `IFEMA Section 9 Law and Jurisdiction`
+
+-- =============================================================================
+§§ `9.1 Governing Law`
+-- =============================================================================
+
+-- "The Agreement shall be governed by, and construed in accordance with, the
+-- laws of the jurisdiction set forth in Part XII of the Schedule without
+-- giving effect to conflict of laws principles"
+
+DECLARE GoverningLaw HAS
+    jurisdiction              IS A STRING  -- From Part XII of Schedule
+    excludeConflictOfLaws     IS A BOOLEAN -- Always TRUE
+    applicableTo              IS A STRING  -- "Agreement" or specific matter
+
+-- Common governing law choices for IFEMA
+DECLARE CommonGoverningLaw IS ONE OF
+    NewYorkLaw
+    EnglishLaw
+    JapaneseLaw
+    SwissLaw
+    OtherLaw HAS jurisdiction IS A STRING
+
+-- Create governing law specification
+GIVEN jurisdiction IS A STRING
+GIVETH A GoverningLaw
+`governing law for` MEANS
+    GoverningLaw WITH
+        jurisdiction IS jurisdiction
+        excludeConflictOfLaws IS TRUE
+        applicableTo IS "Agreement"
+
+-- =============================================================================
+§§ `9.2 Consent to Jurisdiction`
+-- =============================================================================
+
+-- "(a) With respect to any Proceedings, each Party irrevocably (i) submits to
+-- the non-exclusive jurisdiction of the courts of the jurisdiction set forth
+-- in Part XIII of the Schedule and (ii) waives any objection..."
+
+DECLARE JurisdictionConsent HAS
+    jurisdiction              IS A STRING  -- From Part XIII of Schedule
+    isNonExclusive            IS A BOOLEAN -- Always TRUE per 9.2(a)
+    venueObjectionWaived      IS A BOOLEAN -- Always TRUE per 9.2(a)(ii)
+    inconvenientForumWaived   IS A BOOLEAN -- Always TRUE per 9.2(a)
+    jurisdictionalObjectionWaived IS A BOOLEAN -- Always TRUE per 9.2(a)
+
+-- §9.2(a): Create jurisdiction consent
+GIVEN jurisdiction IS A STRING
+GIVETH A JurisdictionConsent
+`jurisdiction consent for` MEANS
+    JurisdictionConsent WITH
+        jurisdiction IS jurisdiction
+        isNonExclusive IS TRUE
+        venueObjectionWaived IS TRUE
+        inconvenientForumWaived IS TRUE
+        jurisdictionalObjectionWaived IS TRUE
+
+-- §9.2: "Nothing in the Agreement precludes either Party from bringing
+-- Proceedings in any other jurisdiction"
+GIVEN consent IS A JurisdictionConsent
+GIVETH A BOOLEAN
+`other jurisdictions permitted` MEANS
+    consent's isNonExclusive  -- Non-exclusive means other courts allowed
+
+-- §9.2: "nor will the bringing of Proceedings in any one or more jurisdictions
+-- preclude the bringing of Proceedings in any other jurisdiction"
+DECLARE ProceedingsHistory HAS
+    proceedingsCommenced IS A LIST OF STRING  -- Jurisdictions where filed
+    additionalJurisdictionsPrecluded IS A BOOLEAN  -- Always FALSE
+
+GIVEN history IS A ProceedingsHistory
+GIVETH A BOOLEAN
+`can commence additional proceedings` MEANS
+    NOT (history's additionalJurisdictionsPrecluded)
+
+-- =============================================================================
+§§ `9.2(b) Process Agent`
+-- =============================================================================
+
+-- "Each Party irrevocably appoints the agent for service of process (if any)
+-- specified with respect to it in Part XIV of the Schedule"
+
+DECLARE ProcessAgent HAS
+    appointingParty   IS A Party
+    agentName         IS A STRING
+    agentAddress      IS A STRING
+    jurisdiction      IS A STRING
+    isActive          IS A BOOLEAN
+
+-- Check if process agent is appointed
+GIVEN agent IS A ProcessAgent
+GIVETH A BOOLEAN
+`process agent appointed` MEANS
+    (agent's isActive)
+    AND NOT ((agent's agentName) EQUALS "")
+
+-- §9.2(b): "If for any reason any Party's process agent is unable to act as
+-- such, such Party will promptly notify the other Party and within thirty (30)
+-- days will appoint a substitute process agent acceptable to the other Party"
+
+DECLARE ProcessAgentSubstitution HAS
+    originalAgent         IS A ProcessAgent
+    originalAgentUnable   IS A BOOLEAN
+    notificationDate      IS A DATE
+    substituteAgent       IS A MAYBE ProcessAgent
+    substituteAppointmentDate IS A MAYBE DATE
+    otherPartyAccepted    IS A BOOLEAN
+
+-- Check if substitution is within 30-day deadline
+GIVEN sub IS A ProcessAgentSubstitution
+GIVETH A BOOLEAN
+`substitution timely` MEANS
+    CONSIDER sub's substituteAppointmentDate
+    WHEN NOTHING THEN FALSE
+    WHEN JUST appointDate THEN
+        daysDiff LESS THAN 31
+        WHERE
+            notifySerial MEANS DATE_SERIAL (sub's notificationDate)
+            appointSerial MEANS DATE_SERIAL appointDate
+            daysDiff MEANS appointSerial MINUS notifySerial
+
+-- Check if substitution is valid
+GIVEN sub IS A ProcessAgentSubstitution
+GIVETH A BOOLEAN
+`substitution valid` MEANS
+    (`substitution timely` sub)
+    AND (sub's otherPartyAccepted)
+
+-- =============================================================================
+§§ `9.3 Waiver of Jury Trial`
+-- =============================================================================
+
+-- "Each Party irrevocably waives any and all right to trial by jury in any
+-- Proceedings"
+
+DECLARE JuryTrialWaiver HAS
+    party             IS A Party
+    waiverEffective   IS A BOOLEAN  -- Always TRUE
+    waiverIrrevocable IS A BOOLEAN  -- Always TRUE
+
+-- Create jury waiver for a party
+GIVEN party IS A Party
+GIVETH A JuryTrialWaiver
+`jury trial waiver for` MEANS
+    JuryTrialWaiver WITH
+        party IS party
+        waiverEffective IS TRUE
+        waiverIrrevocable IS TRUE
+
+-- Check if jury trial available (always NO under IFEMA)
+GIVEN waiver IS A JuryTrialWaiver
+GIVETH A BOOLEAN
+`jury trial available` MEANS
+    NOT (waiver's waiverEffective)
+
+-- =============================================================================
+§§ `9.4 Waiver of Immunities`
+-- =============================================================================
+
+-- "Each Party irrevocably waives, to the fullest extent permitted by applicable
+-- law, with respect to itself and its revenues and assets... all immunity on
+-- the grounds of sovereignty or other similar grounds"
+
+DECLARE ImmunityType IS ONE OF
+    SuitImmunity              -- (i) immunity from suit
+    JurisdictionImmunity      -- (ii) immunity from court jurisdiction
+    InjunctionImmunity        -- (iii) immunity from injunctive relief
+    AttachmentImmunity        -- (iv) immunity from asset attachment
+    ExecutionImmunity         -- (v) immunity from judgment execution
+
+DECLARE ImmunityWaiver HAS
+    party                 IS A Party
+    immunityType          IS A ImmunityType
+    waiverEffective       IS A BOOLEAN
+    extentPermittedByLaw  IS A BOOLEAN  -- Waiver limited by applicable law
+    appliesToRevenues     IS A BOOLEAN
+    appliesToAssets       IS A BOOLEAN
+
+-- Create immunity waiver for a party
+GIVEN party IS A Party
+      immunityType IS A ImmunityType
+GIVETH A ImmunityWaiver
+`immunity waiver for` MEANS
+    ImmunityWaiver WITH
+        party IS party
+        immunityType IS immunityType
+        waiverEffective IS TRUE
+        extentPermittedByLaw IS TRUE
+        appliesToRevenues IS TRUE
+        appliesToAssets IS TRUE
+
+-- Check if specific immunity is waived
+GIVEN waiver IS A ImmunityWaiver
+GIVETH A BOOLEAN
+`immunity waived` MEANS
+    (waiver's waiverEffective) AND (waiver's extentPermittedByLaw)
+
+-- §9.4: Party also "irrevocably agrees... that it will not claim any such
+-- immunity in any Proceedings"
+DECLARE ImmunityClaim HAS
+    party             IS A Party
+    immunityType      IS A ImmunityType
+    claimMade         IS A BOOLEAN
+    claimValid        IS A BOOLEAN  -- Always FALSE after waiver
+
+GIVEN claim IS A ImmunityClaim
+      waiverExists IS A BOOLEAN
+GIVETH A BOOLEAN
+`immunity claim valid` MEANS
+    IF waiverExists
+    THEN FALSE  -- Waiver precludes claiming immunity
+    ELSE claim's claimValid
+
+-- =============================================================================
+§§ `Combined Jurisdiction Analysis`
+-- =============================================================================
+
+-- Complete jurisdiction setup for an IFEMA agreement
+DECLARE JurisdictionSetup HAS
+    governingLaw          IS A GoverningLaw
+    jurisdictionConsent   IS A JurisdictionConsent
+    partyAProcessAgent    IS A MAYBE ProcessAgent
+    partyBProcessAgent    IS A MAYBE ProcessAgent
+    juryWaiverPartyA      IS A JuryTrialWaiver
+    juryWaiverPartyB      IS A JuryTrialWaiver
+    immunityWaivers       IS A LIST OF ImmunityWaiver
+
+-- Check if jurisdiction setup is complete
+GIVEN setup IS A JurisdictionSetup
+GIVETH A BOOLEAN
+`jurisdiction setup complete` MEANS
+    NOT ((setup's governingLaw's jurisdiction) EQUALS "")
+    AND NOT ((setup's jurisdictionConsent's jurisdiction) EQUALS "")
+    AND (setup's juryWaiverPartyA's waiverEffective)
+    AND (setup's juryWaiverPartyB's waiverEffective)
+
+-- Determine if a dispute can proceed
+DECLARE DisputeProceeding HAS
+    plaintiffParty    IS A Party
+    defendantParty    IS A Party
+    proposedCourt     IS A STRING
+    applicableLaw     IS A GoverningLaw
+    jurisdictionSetup IS A JurisdictionSetup
+
+GIVEN proceeding IS A DisputeProceeding
+GIVETH A BOOLEAN
+`dispute can proceed` MEANS
+    `jurisdiction setup complete` (proceeding's jurisdictionSetup)
+
+-- =============================================================================
+§§ `Test Data`
+-- =============================================================================
+
+-- Sample parties
+`US Bank` MEANS Party WITH
+    name IS "US Bank Corp"
+    jurisdiction IS "New York"
+    designatedOffices IS EMPTY
+    baseCurrency IS USD
+
+`UK Bank` MEANS Party WITH
+    name IS "UK Bank PLC"
+    jurisdiction IS "England"
+    designatedOffices IS EMPTY
+    baseCurrency IS GBP
+
+-- Sample governing law (New York)
+`NY Governing Law` MEANS `governing law for` "New York"
+
+-- Sample jurisdiction consent (New York)
+`NY Jurisdiction Consent` MEANS `jurisdiction consent for` "New York"
+
+-- Sample jury waiver
+`US Bank Jury Waiver` MEANS `jury trial waiver for` `US Bank`
+
+-- Sample process agent
+`US Bank Process Agent` MEANS ProcessAgent WITH
+    appointingParty IS `US Bank`
+    agentName IS "CT Corporation"
+    agentAddress IS "111 Eighth Avenue, New York, NY 10011"
+    jurisdiction IS "New York"
+    isActive IS TRUE
+
+-- =============================================================================
+§§ `Test Evaluations`
+-- =============================================================================
+
+-- Test: Governing law creation
+#EVAL `governing law for` "New York"
+#EVAL `governing law for` "England"
+
+-- Test: Jurisdiction consent
+#EVAL `jurisdiction consent for` "New York"
+
+-- Test: Other jurisdictions permitted (non-exclusive)
+#EVAL `other jurisdictions permitted` `NY Jurisdiction Consent`
+
+-- Test: Jury trial waiver
+#EVAL `jury trial waiver for` `US Bank`
+
+-- Test: Jury trial availability (should be FALSE)
+#EVAL `jury trial available` `US Bank Jury Waiver`
+
+-- Test: Process agent appointed
+#EVAL `process agent appointed` `US Bank Process Agent`
+
+-- Test: Immunity waiver
+#EVAL `immunity waiver for` `US Bank` SuitImmunity
+#EVAL `immunity waiver for` `US Bank` AttachmentImmunity
+
+-- Test: Immunity waived
+#EVAL `immunity waived` (`immunity waiver for` `US Bank` SuitImmunity)
+
+-- Test: Immunity claim validity (should be FALSE if waived)
+#EVAL `immunity claim valid` (ImmunityClaim WITH
+    party IS `US Bank`
+    immunityType IS SuitImmunity
+    claimMade IS TRUE
+    claimValid IS TRUE) TRUE
+
+-- =============================================================================
+-- End of IFEMA Section 9
+-- =============================================================================

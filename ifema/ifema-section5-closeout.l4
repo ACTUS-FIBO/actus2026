@@ -1,0 +1,641 @@
+-- =============================================================================
+-- IFEMA 1997 - Section 5: Close-out and Liquidation
+-- International Foreign Exchange Master Agreement
+-- =============================================================================
+-- This L4 formalization encodes Section 5 of IFEMA, which governs:
+-- 5.1 Manner of Close-Out and Liquidation
+-- 5.2 Set-Off Against Credit Support
+-- 5.3 Other Foreign Exchange Transactions
+-- 5.4 Payment and Late Interest
+-- 5.5 Suspension of Obligations
+-- 5.6 Expenses
+-- 5.7 Reasonable Pre-Estimate
+-- 5.8 No Limitation of Other Rights; Set-Off
+-- =============================================================================
+
+§ `IFEMA Section 5 - Close-out and Liquidation`
+
+-- =============================================================================
+§§ `Type Definitions`
+-- =============================================================================
+
+-- Core types (from Section 1)
+DECLARE Currency IS ONE OF
+    USD, EUR, GBP, JPY, CHF, CAD, AUD
+    Other HAS currencyCode IS A STRING
+
+DECLARE DesignatedOffice HAS
+    officeName IS A STRING
+    location   IS A STRING
+
+DECLARE Party HAS
+    name              IS A STRING
+    jurisdiction      IS A STRING
+    baseCurrency      IS A Currency
+
+-- Currency Obligation
+DECLARE CurrencyObligation HAS
+    obligationId   IS A STRING
+    obligor        IS A Party
+    obligee        IS A Party
+    currency       IS A Currency
+    amount         IS A NUMBER
+    valueDate      IS A DATE
+
+-- Event of Default types (from Section 1)
+DECLARE EventOfDefaultType IS ONE OF
+    PaymentDefault
+    OtherObligationDefault
+    VoluntaryInsolvency
+    GovernmentInsolvencyAction
+    InvoluntaryInsolvency
+    BankruptOrInsolvent
+    FailureToPayDebts
+    RepudiationOfObligation
+    FalseRepresentation
+    MergerDefault
+    CrossDefault
+    SpecifiedTransactionDefault
+    CreditSupportDefault
+    OtherScheduledDefault
+
+-- Event of Default record
+DECLARE EventOfDefault HAS
+    eventId          IS A STRING
+    defaultingParty  IS A Party
+    nonDefaultingParty IS A Party
+    eventType        IS A EventOfDefaultType
+    eventDate        IS A DATE
+    isContinuing     IS A BOOLEAN
+
+-- =============================================================================
+§§ `5.1(a) Close-Out`
+-- =============================================================================
+
+-- "If an Event of Default has occurred and is continuing, then the
+-- Non-Defaulting Party shall have the right to close out all, but not less
+-- than all, outstanding Currency Obligations..."
+
+-- Close-out trigger conditions
+GIVEN event IS A EventOfDefault
+GIVETH A BOOLEAN
+`close out right exists` MEANS
+    event's isContinuing
+
+-- §5.1(a): "except to the extent that in the good faith opinion of the
+-- Non-Defaulting Party certain of such Currency Obligations may not be
+-- closed out under applicable law"
+DECLARE CloseOutRestriction HAS
+    obligationId       IS A STRING
+    applicableLaw      IS A STRING
+    restrictionReason  IS A STRING
+
+GIVEN obligation IS A CurrencyObligation
+      restrictions IS A LIST OF CloseOutRestriction
+GIVETH A BOOLEAN
+`obligation can be closed out` MEANS
+    NOT (`is restricted` (obligation's obligationId) restrictions)
+    WHERE
+        `is restricted` oblId restr MEANS
+            CONSIDER restr
+            WHEN EMPTY THEN FALSE
+            WHEN head FOLLOWED BY tail THEN
+                IF (head's obligationId) EQUALS oblId
+                THEN TRUE
+                ELSE `is restricted` oblId tail
+
+-- §5.1(a): Automatic close-out for insolvency events
+-- "in the case of an Event of Default in clause (ii), (iii) or (iv)..."
+GIVEN eventType IS A EventOfDefaultType
+GIVETH A BOOLEAN
+`triggers automatic close out` MEANS
+    CONSIDER eventType
+    WHEN VoluntaryInsolvency THEN TRUE
+    WHEN GovernmentInsolvencyAction THEN TRUE
+    WHEN InvoluntaryInsolvency THEN TRUE
+    OTHERWISE FALSE
+
+-- Close-out notice
+DECLARE CloseOutNotice HAS
+    noticeId          IS A STRING
+    nonDefaultingParty IS A Party
+    defaultingParty   IS A Party
+    noticeDate        IS A DATE
+    effectiveDate     IS A DATE
+    isAutomatic       IS A BOOLEAN
+
+-- Determine close-out effective date
+GIVEN notice IS A CloseOutNotice
+      event IS A EventOfDefault
+GIVETH A DATE
+`close out effective date` MEANS
+    IF `triggers automatic close out` (event's eventType)
+    THEN event's eventDate
+    ELSE notice's effectiveDate
+
+-- =============================================================================
+§§ `5.1(b) Liquidation`
+-- =============================================================================
+
+-- "(b) Liquidation. Liquidation of Currency Obligations terminated by close-out
+-- shall be effected as follows..."
+
+-- §5.1(b)(i)(A): Close-Out Amount calculation
+-- "(1) in the case of a Currency Obligation whose Value Date is the same as or
+-- is later than the Close-Out Date, the amount of such Currency Obligation"
+-- "(2) in the case of a Currency Obligation whose Value Date precedes the
+-- Close-Out Date, the amount of such Currency Obligation increased...by
+-- adding interest thereto from and including the Value Date to but excluding
+-- the Close-Out Date at overnight LIBOR"
+
+DECLARE CloseOutAmount HAS
+    obligation       IS A CurrencyObligation
+    closeOutDate     IS A DATE
+    originalAmount   IS A NUMBER
+    interestAdded    IS A NUMBER
+    totalAmount      IS A NUMBER
+    convertedAmount  IS A NUMBER  -- In Non-Defaulting Party's Base Currency
+
+-- Calculate close-out amount for a single obligation
+GIVEN obligation IS A CurrencyObligation
+      closeOutDate IS A DATE
+      liborRate IS A NUMBER        -- Daily LIBOR rate (as decimal)
+      fxRate IS A NUMBER           -- FX rate to base currency
+GIVETH A CloseOutAmount
+`calculate close out amount` MEANS
+    CloseOutAmount WITH
+        obligation IS obligation
+        closeOutDate IS closeOutDate
+        originalAmount IS (obligation's amount)
+        interestAdded IS interestAmount
+        totalAmount IS totalAmt
+        convertedAmount IS totalAmt TIMES fxRate
+    WHERE
+        valueDateSerial MEANS DATE_SERIAL (obligation's valueDate)
+        closeOutDateSerial MEANS DATE_SERIAL closeOutDate
+        daysDiff MEANS closeOutDateSerial MINUS valueDateSerial
+        -- If value date is before close-out date, add interest
+        interestAmount MEANS
+            IF daysDiff GREATER THAN 0
+            THEN (obligation's amount) TIMES liborRate TIMES daysDiff
+            ELSE 0
+        totalAmt MEANS (obligation's amount) PLUS interestAmount
+
+-- §5.1(b)(i)(B): Determine Closing Gain or Loss per Value Date
+-- "(1) the sum of all Close-Out Amounts relating to Currency Obligations under
+-- which the Non-Defaulting Party would otherwise have been entitled to receive
+-- the relevant amount on that Value Date; and
+-- (2) the sum of all Close-Out Amounts relating to Currency Obligations under
+-- which the Non-Defaulting Party would otherwise have been obliged to deliver
+-- the relevant amount to the Defaulting Party on that Value Date"
+
+DECLARE ClosingGainLoss HAS
+    valueDate        IS A DATE
+    baseCurrency     IS A Currency
+    sumReceivable    IS A NUMBER  -- (B)(1): amounts NDP would receive
+    sumPayable       IS A NUMBER  -- (B)(2): amounts NDP would pay
+    closingGain      IS A NUMBER  -- Positive if gain
+    closingLoss      IS A NUMBER  -- Positive if loss
+    isGain           IS A BOOLEAN
+
+-- Calculate closing gain/loss for a value date
+GIVEN receivableAmounts IS A LIST OF CloseOutAmount
+      payableAmounts IS A LIST OF CloseOutAmount
+      targetDate IS A DATE
+      baseCurrency IS A Currency
+GIVETH A ClosingGainLoss
+`calculate closing gain loss` MEANS
+    ClosingGainLoss WITH
+        valueDate IS targetDate
+        baseCurrency IS baseCurrency
+        sumReceivable IS totalReceivable
+        sumPayable IS totalPayable
+        closingGain IS gain
+        closingLoss IS loss
+        isGain IS totalReceivable GREATER THAN totalPayable
+    WHERE
+        totalReceivable MEANS `sum converted amounts` receivableAmounts
+        totalPayable MEANS `sum converted amounts` payableAmounts
+        gain MEANS
+            IF totalReceivable GREATER THAN totalPayable
+            THEN totalReceivable MINUS totalPayable
+            ELSE 0
+        loss MEANS
+            IF totalPayable GREATER THAN totalReceivable
+            THEN totalPayable MINUS totalReceivable
+            ELSE 0
+
+-- Helper: sum converted amounts
+GIVEN amounts IS A LIST OF CloseOutAmount
+GIVETH A NUMBER
+`sum converted amounts` MEANS
+    CONSIDER amounts
+    WHEN EMPTY THEN 0
+    WHEN head FOLLOWED BY tail THEN
+        (head's convertedAmount) PLUS (`sum converted amounts` tail)
+
+-- §5.1(b)(ii): Present Value Discounting
+-- "the Non-Defaulting Party shall adjust the Closing Gain or Closing Loss for
+-- each Value Date falling after the Close-Out Date to present value by
+-- discounting the Closing Gain or Closing Loss from and including the Value
+-- Date to but excluding the Close-Out Date, at LIBOR..."
+
+GIVEN gainLoss IS A ClosingGainLoss
+      closeOutDate IS A DATE
+      liborRate IS A NUMBER
+GIVETH A NUMBER
+`present value of closing amount` MEANS
+    IF isAfterCloseOut
+    THEN discountedAmount
+    ELSE netAmount
+    WHERE
+        valueDateSerial MEANS DATE_SERIAL (gainLoss's valueDate)
+        closeOutDateSerial MEANS DATE_SERIAL closeOutDate
+        daysDiff MEANS valueDateSerial MINUS closeOutDateSerial
+        isAfterCloseOut MEANS daysDiff GREATER THAN 0
+        netAmount MEANS
+            IF gainLoss's isGain
+            THEN gainLoss's closingGain
+            ELSE 0 MINUS (gainLoss's closingLoss)
+        -- Simple discounting: amount / (1 + rate * days)
+        discountFactor MEANS 1 PLUS (liborRate TIMES daysDiff)
+        discountedAmount MEANS netAmount DIVIDED BY discountFactor
+
+-- §5.1(b)(iii): Netting
+-- "The Non-Defaulting Party shall aggregate the following amounts so that all
+-- such amounts are netted into a single liquidated amount..."
+
+DECLARE LiquidationResult HAS
+    closeOutDate         IS A DATE
+    baseCurrency         IS A Currency
+    totalClosingGains    IS A NUMBER  -- Sum of gains (positive)
+    totalClosingLosses   IS A NUMBER  -- Sum of losses (positive)
+    netLiquidatedAmount  IS A NUMBER  -- Final net amount
+    nonDefaultingPartyReceives IS A BOOLEAN
+
+-- Calculate final liquidation result
+GIVEN closingGainsLosses IS A LIST OF ClosingGainLoss
+      closeOutDate IS A DATE
+      baseCurrency IS A Currency
+      liborRate IS A NUMBER
+GIVETH A LiquidationResult
+`calculate liquidation` MEANS
+    LiquidationResult WITH
+        closeOutDate IS closeOutDate
+        baseCurrency IS baseCurrency
+        totalClosingGains IS totalGains
+        totalClosingLosses IS totalLosses
+        netLiquidatedAmount IS absoluteNet
+        nonDefaultingPartyReceives IS totalGains GREATER THAN totalLosses
+    WHERE
+        totalGains MEANS `sum all gains` closingGainsLosses
+        totalLosses MEANS `sum all losses` closingGainsLosses
+        netAmount MEANS totalGains MINUS totalLosses
+        absoluteNet MEANS
+            IF netAmount GREATER THAN 0
+            THEN netAmount
+            ELSE 0 MINUS netAmount
+
+-- Helper: sum all gains
+GIVEN items IS A LIST OF ClosingGainLoss
+GIVETH A NUMBER
+`sum all gains` MEANS
+    CONSIDER items
+    WHEN EMPTY THEN 0
+    WHEN head FOLLOWED BY tail THEN
+        (head's closingGain) PLUS (`sum all gains` tail)
+
+-- Helper: sum all losses
+GIVEN items IS A LIST OF ClosingGainLoss
+GIVETH A NUMBER
+`sum all losses` MEANS
+    CONSIDER items
+    WHEN EMPTY THEN 0
+    WHEN head FOLLOWED BY tail THEN
+        (head's closingLoss) PLUS (`sum all losses` tail)
+
+-- §5.1(b)(iv): Settlement Payment
+-- "If the resulting net amount is positive, it shall be payable by the
+-- Defaulting Party to the Non-Defaulting Party, and if it is negative, then
+-- the absolute value of such amount shall be payable by the Non-Defaulting
+-- Party to the Defaulting Party."
+
+DECLARE SettlementPayment HAS
+    amount      IS A NUMBER
+    currency    IS A Currency
+    payer       IS A Party
+    payee       IS A Party
+    dueDate     IS A DATE
+
+GIVEN result IS A LiquidationResult
+      defaultingParty IS A Party
+      nonDefaultingParty IS A Party
+GIVETH A SettlementPayment
+`determine settlement payment` MEANS
+    SettlementPayment WITH
+        amount IS (result's netLiquidatedAmount)
+        currency IS (result's baseCurrency)
+        payer IS thePayer
+        payee IS thePayee
+        dueDate IS (result's closeOutDate)
+    WHERE
+        thePayer MEANS
+            IF result's nonDefaultingPartyReceives
+            THEN defaultingParty
+            ELSE nonDefaultingParty
+        thePayee MEANS
+            IF result's nonDefaultingPartyReceives
+            THEN nonDefaultingParty
+            ELSE defaultingParty
+
+-- =============================================================================
+§§ `5.2 Set-Off Against Credit Support`
+-- =============================================================================
+
+-- Credit support for set-off
+DECLARE CreditSupport HAS
+    supportId    IS A STRING
+    holder       IS A Party
+    provider     IS A Party
+    currency     IS A Currency
+    value        IS A NUMBER
+    isCash       IS A BOOLEAN
+
+-- Set-off result
+DECLARE SetOffResult HAS
+    originalPayment      IS A NUMBER
+    creditSupportApplied IS A NUMBER
+    netPaymentDue        IS A NUMBER
+    remainingCreditSupport IS A NUMBER
+
+-- Calculate set-off against credit support
+GIVEN payment IS A SettlementPayment
+      creditSupport IS A CreditSupport
+      fxRate IS A NUMBER  -- Rate to convert credit support to payment currency
+GIVETH A SetOffResult
+`calculate set off` MEANS
+    SetOffResult WITH
+        originalPayment IS (payment's amount)
+        creditSupportApplied IS amountToApply
+        netPaymentDue IS netDue
+        remainingCreditSupport IS remaining
+    WHERE
+        creditSupportInPaymentCurrency MEANS (creditSupport's value) TIMES fxRate
+        -- Can only set off up to the payment amount
+        amountToApply MEANS
+            IF creditSupportInPaymentCurrency GREATER THAN (payment's amount)
+            THEN payment's amount
+            ELSE creditSupportInPaymentCurrency
+        netDue MEANS (payment's amount) MINUS amountToApply
+        remaining MEANS
+            IF creditSupportInPaymentCurrency GREATER THAN (payment's amount)
+            THEN (creditSupportInPaymentCurrency MINUS (payment's amount)) DIVIDED BY fxRate
+            ELSE 0
+
+-- =============================================================================
+§§ `5.4 Payment and Late Interest`
+-- =============================================================================
+
+-- "The net amount payable by one Party to the other Party...shall be paid by
+-- the close of business on the Business Day following the receipt by the
+-- Defaulting Party of notice of the Non-Defaulting Party's settlement
+-- calculation, with interest at overnight LIBOR from and including the
+-- Close-Out Date to but excluding such Business Day"
+
+-- Calculate interest on settlement payment
+GIVEN payment IS A SettlementPayment
+      closeOutDate IS A DATE
+      paymentDate IS A DATE
+      liborRate IS A NUMBER
+GIVETH A NUMBER
+`settlement interest` MEANS
+    (payment's amount) TIMES liborRate TIMES daysBetween
+    WHERE
+        closeOutSerial MEANS DATE_SERIAL closeOutDate
+        paymentSerial MEANS DATE_SERIAL paymentDate
+        daysBetween MEANS paymentSerial MINUS closeOutSerial
+
+-- "To the extent permitted by applicable law, any amounts owed but not paid
+-- when due under this Section 5 shall bear interest at overnight LIBOR..."
+
+GIVEN amountOwed IS A NUMBER
+      dueDate IS A DATE
+      currentDate IS A DATE
+      liborRate IS A NUMBER
+GIVETH A NUMBER
+`late payment interest` MEANS
+    IF (DATE_SERIAL currentDate) GREATER THAN (DATE_SERIAL dueDate)
+    THEN amountOwed TIMES liborRate TIMES daysLate
+    ELSE 0
+    WHERE
+        daysLate MEANS (DATE_SERIAL currentDate) MINUS (DATE_SERIAL dueDate)
+
+-- =============================================================================
+§§ `5.5 Suspension of Obligations`
+-- =============================================================================
+
+-- "so long as a Party shall be in default in payment or performance to the
+-- other Party under the Agreement and the other Party has not exercised its
+-- rights under this Section 5...the other Party may, at its election and
+-- without penalty, suspend its obligation to perform under the Agreement."
+
+DECLARE SuspensionRight HAS
+    suspendingParty    IS A Party
+    defaultingParty    IS A Party
+    suspensionDate     IS A DATE
+    closeOutExercised  IS A BOOLEAN
+    suspensionValid    IS A BOOLEAN
+
+GIVEN defaultOccurred IS A BOOLEAN
+      closeOutExercised IS A BOOLEAN
+GIVETH A BOOLEAN
+`suspension right exists` MEANS
+    defaultOccurred AND NOT closeOutExercised
+
+-- §5.5: Adequate Assurances clause
+-- "if 'Adequate Assurances' is specified as applying to the Agreement in
+-- Part XI of the Schedule, during the pendency of a reasonable request to
+-- a Party for adequate assurances of its ability to perform its obligations..."
+
+GIVEN assuranceRequestPending IS A BOOLEAN
+      adequateAssurancesApplies IS A BOOLEAN
+GIVETH A BOOLEAN
+`suspension for assurances allowed` MEANS
+    assuranceRequestPending AND adequateAssurancesApplies
+
+-- =============================================================================
+§§ `5.7 Reasonable Pre-Estimate`
+-- =============================================================================
+
+-- "The Parties agree that the amounts recoverable under this Section 5 are a
+-- reasonable pre-estimate of loss and not a penalty."
+
+-- This is a contractual characterization - we model it as a declaration
+DECLARE DamagesCharacterization HAS
+    isReasonablePreEstimate IS A BOOLEAN
+    isPenalty               IS A BOOLEAN
+    forLossOfBargain        IS A BOOLEAN
+    forLossOfProtection     IS A BOOLEAN
+
+`IFEMA Section 5 Damages Characterization` MEANS
+    DamagesCharacterization WITH
+        isReasonablePreEstimate IS TRUE
+        isPenalty IS FALSE
+        forLossOfBargain IS TRUE
+        forLossOfProtection IS TRUE
+
+-- =============================================================================
+§§ `5.8 General Right of Set-Off`
+-- =============================================================================
+
+-- "the Non-Defaulting Party shall have a general right of set-off with respect
+-- to all amounts owed by each Party to the other Party, whether due and
+-- payable or not due and payable"
+
+DECLARE GeneralSetOffRight HAS
+    nonDefaultingParty IS A Party
+    amountsOwedToNDP   IS A NUMBER
+    amountsOwedByNDP   IS A NUMBER
+    netPosition        IS A NUMBER
+
+GIVEN owedToNDP IS A NUMBER
+      owedByNDP IS A NUMBER
+      ndp IS A Party
+GIVETH A GeneralSetOffRight
+`calculate general set off` MEANS
+    GeneralSetOffRight WITH
+        nonDefaultingParty IS ndp
+        amountsOwedToNDP IS owedToNDP
+        amountsOwedByNDP IS owedByNDP
+        netPosition IS owedToNDP MINUS owedByNDP
+
+-- =============================================================================
+§§ `Test Data`
+-- =============================================================================
+
+-- Sample parties
+`Test Bank A` MEANS Party WITH
+    name IS "Alpha Bank"
+    jurisdiction IS "New York"
+    baseCurrency IS USD
+
+`Test Bank B` MEANS Party WITH
+    name IS "Beta Bank"
+    jurisdiction IS "United Kingdom"
+    baseCurrency IS GBP
+
+-- Sample Event of Default
+`Test Default Event` MEANS EventOfDefault WITH
+    eventId IS "DEF-001"
+    defaultingParty IS `Test Bank B`
+    nonDefaultingParty IS `Test Bank A`
+    eventType IS PaymentDefault
+    eventDate IS DATE_FROM_DMY 15 1 2025
+    isContinuing IS TRUE
+
+-- Sample insolvency event (triggers automatic close-out)
+`Insolvency Event` MEANS EventOfDefault WITH
+    eventId IS "DEF-002"
+    defaultingParty IS `Test Bank B`
+    nonDefaultingParty IS `Test Bank A`
+    eventType IS VoluntaryInsolvency
+    eventDate IS DATE_FROM_DMY 15 1 2025
+    isContinuing IS TRUE
+
+-- Sample currency obligations
+`Receivable Obligation` MEANS CurrencyObligation WITH
+    obligationId IS "OBL-001"
+    obligor IS `Test Bank B`
+    obligee IS `Test Bank A`
+    currency IS USD
+    amount IS 1000000
+    valueDate IS DATE_FROM_DMY 20 1 2025
+
+`Payable Obligation` MEANS CurrencyObligation WITH
+    obligationId IS "OBL-002"
+    obligor IS `Test Bank A`
+    obligee IS `Test Bank B`
+    currency IS USD
+    amount IS 750000
+    valueDate IS DATE_FROM_DMY 20 1 2025
+
+-- Sample Close-Out Amounts
+`Test CloseOut Amount 1` MEANS CloseOutAmount WITH
+    obligation IS `Receivable Obligation`
+    closeOutDate IS DATE_FROM_DMY 18 1 2025
+    originalAmount IS 1000000
+    interestAdded IS 0
+    totalAmount IS 1000000
+    convertedAmount IS 1000000
+
+`Test CloseOut Amount 2` MEANS CloseOutAmount WITH
+    obligation IS `Payable Obligation`
+    closeOutDate IS DATE_FROM_DMY 18 1 2025
+    originalAmount IS 750000
+    interestAdded IS 0
+    totalAmount IS 750000
+    convertedAmount IS 750000
+
+-- Sample Closing Gain/Loss
+`Test Closing Gain Loss` MEANS ClosingGainLoss WITH
+    valueDate IS DATE_FROM_DMY 20 1 2025
+    baseCurrency IS USD
+    sumReceivable IS 1000000
+    sumPayable IS 750000
+    closingGain IS 250000
+    closingLoss IS 0
+    isGain IS TRUE
+
+-- Sample Credit Support
+`Test Credit Support` MEANS CreditSupport WITH
+    supportId IS "CS-001"
+    holder IS `Test Bank A`
+    provider IS `Test Bank B`
+    currency IS USD
+    value IS 100000
+    isCash IS TRUE
+
+-- =============================================================================
+§§ `Test Evaluations`
+-- =============================================================================
+
+-- Test close-out right
+#EVAL `close out right exists` `Test Default Event`
+
+-- Test automatic close-out triggers
+#EVAL `triggers automatic close out` PaymentDefault
+#EVAL `triggers automatic close out` VoluntaryInsolvency
+#EVAL `triggers automatic close out` GovernmentInsolvencyAction
+
+-- Test close-out amount calculation (no interest needed - value date after close-out)
+#EVAL `calculate close out amount` `Receivable Obligation` (DATE_FROM_DMY 18 1 2025) 0.0001 1.0
+
+-- Test sum converted amounts
+#EVAL `sum converted amounts` (`Test CloseOut Amount 1` FOLLOWED BY (`Test CloseOut Amount 2` FOLLOWED BY EMPTY))
+
+-- Test closing gain/loss calculation
+#EVAL `calculate closing gain loss` (`Test CloseOut Amount 1` FOLLOWED BY EMPTY) (`Test CloseOut Amount 2` FOLLOWED BY EMPTY) (DATE_FROM_DMY 20 1 2025) USD
+
+-- Test liquidation result
+#EVAL `calculate liquidation` (`Test Closing Gain Loss` FOLLOWED BY EMPTY) (DATE_FROM_DMY 18 1 2025) USD 0.0001
+
+-- Test settlement payment determination
+#EVAL `determine settlement payment` (`calculate liquidation` (`Test Closing Gain Loss` FOLLOWED BY EMPTY) (DATE_FROM_DMY 18 1 2025) USD 0.0001) `Test Bank B` `Test Bank A`
+
+-- Test suspension right
+#EVAL `suspension right exists` TRUE FALSE
+#EVAL `suspension right exists` TRUE TRUE
+#EVAL `suspension right exists` FALSE FALSE
+
+-- Test late payment interest (10 days late at 0.05% daily rate)
+#EVAL `late payment interest` 1000000 (DATE_FROM_DMY 1 1 2025) (DATE_FROM_DMY 11 1 2025) 0.0005
+
+-- Test general set-off
+#EVAL `calculate general set off` 1000000 750000 `Test Bank A`
+
+-- Test damages characterization
+#EVAL `IFEMA Section 5 Damages Characterization`
+
+-- =============================================================================
+-- End of IFEMA Section 5
+-- =============================================================================

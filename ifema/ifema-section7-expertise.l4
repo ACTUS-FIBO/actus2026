@@ -1,0 +1,353 @@
+-- =============================================================================
+-- IFEMA 1997 - Section 7: Parties to Rely on Their Own Expertise
+-- International Foreign Exchange Master Agreement
+-- =============================================================================
+-- This L4 formalization encodes the expertise and non-reliance provisions
+-- from IFEMA Section 7.
+-- =============================================================================
+
+IMPORT ifema-definitions (Party, Currency)
+
+§ `IFEMA Section 7 Parties to Rely on Their Own Expertise`
+
+-- =============================================================================
+§§ `7.0 Deemed Representations`
+-- =============================================================================
+
+-- "Each Party will be deemed to represent to the other Party on the date on
+-- which it enters into an FX Transaction that (absent a written agreement
+-- between the Parties that expressly imposes affirmative obligations to the
+-- contrary for that FX Transaction)..."
+
+-- Representation categories under Section 7
+DECLARE ExpertiseRepresentationType IS ONE OF
+    -- (i)(A) Acting for own account
+    ActingForOwnAccount
+    -- (i)(B) Not relying on other party's communication
+    NotRelyingOnCommunication
+    -- (i)(C) No assurance of expected results
+    NoAssuranceOfResults
+    -- (ii) Capable of evaluating risks
+    CapableOfEvaluatingRisks
+    -- (iii) Other party not fiduciary
+    OtherPartyNotFiduciary
+
+-- Written agreement that overrides default representations
+DECLARE AffirmativeObligation HAS
+    obligationType    IS A STRING
+    obligorParty      IS A Party
+    beneficiaryParty  IS A Party
+    transactionId     IS A STRING
+    agreementDate     IS A DATE
+
+-- Check if affirmative obligation exists for a transaction
+GIVEN obligations IS A LIST OF AffirmativeObligation
+      transactionId IS A STRING
+GIVETH A BOOLEAN
+`has affirmative obligation` MEANS
+    CONSIDER obligations
+    WHEN EMPTY THEN FALSE
+    WHEN head FOLLOWED BY tail THEN
+        IF (head's transactionId) EQUALS transactionId
+        THEN TRUE
+        ELSE `has affirmative obligation` tail transactionId
+
+-- =============================================================================
+§§ `7.0(i)(A) Acting for Own Account`
+-- =============================================================================
+
+-- "(i)(A) it is acting for its own account, and it has made its own independent
+-- decisions to enter into that FX Transaction and as to whether that FX
+-- Transaction is appropriate or proper for it based upon its own judgment and
+-- upon advice from such advisors as it has deemed necessary"
+
+DECLARE OwnAccountRepresentation HAS
+    party                 IS A Party
+    transactionId         IS A STRING
+    transactionDate       IS A DATE
+    isActingForOwnAccount IS A BOOLEAN
+    madeIndependentDecision IS A BOOLEAN
+    usedOwnJudgment       IS A BOOLEAN
+    consultedAdvisorsIfNeeded IS A BOOLEAN
+
+-- Check if own account representation is satisfied
+GIVEN rep IS A OwnAccountRepresentation
+GIVETH A BOOLEAN
+`own account representation satisfied` MEANS
+    (rep's isActingForOwnAccount)
+    AND (rep's madeIndependentDecision)
+    AND (rep's usedOwnJudgment)
+    AND (rep's consultedAdvisorsIfNeeded)
+
+-- =============================================================================
+§§ `7.0(i)(B) Not Relying on Communication`
+-- =============================================================================
+
+-- "(i)(B) it is not relying on any communication (written or oral) of the other
+-- Party as investment advice or as a recommendation to enter into that FX
+-- Transaction, it being understood that information and explanations related to
+-- the terms and conditions of an FX Transaction shall not be considered
+-- investment advice or a recommendation to enter into that FX Transaction"
+
+DECLARE CommunicationType IS ONE OF
+    TermsAndConditionsInfo      -- Not investment advice
+    MarketInformation           -- General market data
+    InvestmentAdvice            -- Would constitute advice
+    Recommendation              -- Would constitute recommendation
+
+DECLARE NonRelianceRepresentation HAS
+    party                 IS A Party
+    transactionId         IS A STRING
+    transactionDate       IS A DATE
+    communicationsReceived IS A LIST OF CommunicationType
+    reliedOnAsAdvice      IS A BOOLEAN
+
+-- Determine if a communication type is permissible to rely on
+GIVEN commType IS A CommunicationType
+GIVETH A BOOLEAN
+`is permissible communication` MEANS
+    CONSIDER commType
+    WHEN TermsAndConditionsInfo THEN TRUE   -- Explicitly permitted
+    WHEN MarketInformation THEN TRUE        -- General info, not advice
+    WHEN InvestmentAdvice THEN FALSE        -- Cannot rely on
+    WHEN Recommendation THEN FALSE          -- Cannot rely on
+
+-- Check if non-reliance representation is satisfied
+GIVEN rep IS A NonRelianceRepresentation
+GIVETH A BOOLEAN
+`non reliance representation satisfied` MEANS
+    NOT (rep's reliedOnAsAdvice)
+
+-- =============================================================================
+§§ `7.0(i)(C) No Assurance of Results`
+-- =============================================================================
+
+-- "(i)(C) it has not received from the other Party any assurance or guarantee
+-- as to the expected results of that FX Transaction"
+
+DECLARE ResultsAssurance HAS
+    givingParty       IS A Party
+    receivingParty    IS A Party
+    transactionId     IS A STRING
+    assuranceGiven    IS A BOOLEAN
+    assuranceDescription IS A STRING
+
+-- Check if no assurance representation is satisfied
+GIVEN party IS A Party
+      transactionId IS A STRING
+      assurances IS A LIST OF ResultsAssurance
+GIVETH A BOOLEAN
+`no assurance representation satisfied` MEANS
+    NOT (`received assurance` party transactionId assurances)
+
+-- Helper: check if party received any assurance
+GIVEN party IS A Party
+      txnId IS A STRING
+      assurances IS A LIST OF ResultsAssurance
+GIVETH A BOOLEAN
+`received assurance` MEANS
+    CONSIDER assurances
+    WHEN EMPTY THEN FALSE
+    WHEN head FOLLOWED BY tail THEN
+        IF ((head's receivingParty's name) EQUALS (party's name))
+           AND ((head's transactionId) EQUALS txnId)
+           AND (head's assuranceGiven)
+        THEN TRUE
+        ELSE `received assurance` party txnId tail
+
+-- =============================================================================
+§§ `7.0(ii) Capable of Evaluating Risks`
+-- =============================================================================
+
+-- "(ii) it is capable of evaluating and understanding (on its own behalf or
+-- through independent professional advice), and understands and accepts, the
+-- terms, conditions and risks of that FX Transaction"
+
+DECLARE RiskEvaluationCapability HAS
+    party                    IS A Party
+    transactionId            IS A STRING
+    hasInternalCapability    IS A BOOLEAN
+    usedIndependentAdvisor   IS A BOOLEAN
+    understandsTerms         IS A BOOLEAN
+    understandsConditions    IS A BOOLEAN
+    understandsRisks         IS A BOOLEAN
+    acceptsRisks             IS A BOOLEAN
+
+-- Check if risk evaluation representation is satisfied
+GIVEN cap IS A RiskEvaluationCapability
+GIVETH A BOOLEAN
+`risk evaluation representation satisfied` MEANS
+    ((cap's hasInternalCapability) OR (cap's usedIndependentAdvisor))
+    AND (cap's understandsTerms)
+    AND (cap's understandsConditions)
+    AND (cap's understandsRisks)
+    AND (cap's acceptsRisks)
+
+-- =============================================================================
+§§ `7.0(iii) Not Acting as Fiduciary`
+-- =============================================================================
+
+-- "(iii) the other Party is not acting as a fiduciary or an advisor for it
+-- in respect of that FX Transaction"
+
+DECLARE FiduciaryStatus HAS
+    party                IS A Party  -- The party making representation
+    otherParty           IS A Party  -- The party NOT acting as fiduciary
+    transactionId        IS A STRING
+    otherPartyIsFiduciary IS A BOOLEAN
+    otherPartyIsAdvisor  IS A BOOLEAN
+
+-- Check if fiduciary representation is satisfied
+GIVEN status IS A FiduciaryStatus
+GIVETH A BOOLEAN
+`fiduciary representation satisfied` MEANS
+    NOT (status's otherPartyIsFiduciary)
+    AND NOT (status's otherPartyIsAdvisor)
+
+-- =============================================================================
+§§ `Combined Section 7 Representations`
+-- =============================================================================
+
+-- All Section 7 representations for a transaction
+DECLARE Section7Representations HAS
+    party                     IS A Party
+    transactionId             IS A STRING
+    transactionDate           IS A DATE
+    ownAccountSatisfied       IS A BOOLEAN
+    nonRelianceSatisfied      IS A BOOLEAN
+    noAssuranceSatisfied      IS A BOOLEAN
+    riskEvaluationSatisfied   IS A BOOLEAN
+    fiduciarySatisfied        IS A BOOLEAN
+    hasWrittenOverride        IS A BOOLEAN  -- Affirmative obligations exist
+    allRepresentationsSatisfied IS A BOOLEAN
+
+-- Check if all Section 7 representations are satisfied
+GIVEN reps IS A Section7Representations
+GIVETH A BOOLEAN
+`all section 7 representations satisfied` MEANS
+    (reps's ownAccountSatisfied)
+    AND (reps's nonRelianceSatisfied)
+    AND (reps's noAssuranceSatisfied)
+    AND (reps's riskEvaluationSatisfied)
+    AND (reps's fiduciarySatisfied)
+
+-- If written agreement overrides, the deemed representations don't apply
+GIVEN reps IS A Section7Representations
+GIVETH A BOOLEAN
+`section 7 representations apply` MEANS
+    NOT (reps's hasWrittenOverride)
+
+-- =============================================================================
+§§ `Implications of Section 7`
+-- =============================================================================
+
+-- The practical effect of Section 7 is that parties cannot claim:
+-- 1. They were given bad advice by the other party
+-- 2. They didn't understand the risks
+-- 3. The other party owed them a fiduciary duty
+
+DECLARE Section7Claim IS ONE OF
+    BadAdviceClaim HAS description IS A STRING
+    MisunderstandingClaim HAS description IS A STRING
+    FiduciaryBreachClaim HAS description IS A STRING
+    OtherClaim HAS description IS A STRING
+
+-- Determine if a claim is barred by Section 7
+GIVEN claim IS A Section7Claim
+      repsApply IS A BOOLEAN
+GIVETH A BOOLEAN
+`claim barred by section 7` MEANS
+    IF NOT repsApply
+    THEN FALSE  -- Written override, claims may proceed
+    ELSE
+        CONSIDER claim
+        WHEN BadAdviceClaim desc THEN TRUE        -- Barred by (i)(B)
+        WHEN MisunderstandingClaim desc THEN TRUE -- Barred by (ii)
+        WHEN FiduciaryBreachClaim desc THEN TRUE  -- Barred by (iii)
+        WHEN OtherClaim desc THEN FALSE           -- May not be barred
+
+-- =============================================================================
+§§ `Test Data`
+-- =============================================================================
+
+-- Sample parties
+`Sophisticated Bank` MEANS Party WITH
+    name IS "Sophisticated Bank"
+    jurisdiction IS "New York"
+    designatedOffices IS EMPTY
+    baseCurrency IS USD
+
+`Trading Corp` MEANS Party WITH
+    name IS "Trading Corporation"
+    jurisdiction IS "Delaware"
+    designatedOffices IS EMPTY
+    baseCurrency IS USD
+
+-- Sample own account representation
+`Sample Own Account Rep` MEANS OwnAccountRepresentation WITH
+    party IS `Trading Corp`
+    transactionId IS "FX-2025-001"
+    transactionDate IS DATE_FROM_DMY 15 1 2025
+    isActingForOwnAccount IS TRUE
+    madeIndependentDecision IS TRUE
+    usedOwnJudgment IS TRUE
+    consultedAdvisorsIfNeeded IS TRUE
+
+-- Sample non-reliance representation
+`Sample Non Reliance Rep` MEANS NonRelianceRepresentation WITH
+    party IS `Trading Corp`
+    transactionId IS "FX-2025-001"
+    transactionDate IS DATE_FROM_DMY 15 1 2025
+    communicationsReceived IS (TermsAndConditionsInfo FOLLOWED BY EMPTY)
+    reliedOnAsAdvice IS FALSE
+
+-- Sample risk evaluation capability
+`Sample Risk Cap` MEANS RiskEvaluationCapability WITH
+    party IS `Trading Corp`
+    transactionId IS "FX-2025-001"
+    hasInternalCapability IS TRUE
+    usedIndependentAdvisor IS FALSE
+    understandsTerms IS TRUE
+    understandsConditions IS TRUE
+    understandsRisks IS TRUE
+    acceptsRisks IS TRUE
+
+-- Sample fiduciary status
+`Sample Fiduciary Status` MEANS FiduciaryStatus WITH
+    party IS `Trading Corp`
+    otherParty IS `Sophisticated Bank`
+    transactionId IS "FX-2025-001"
+    otherPartyIsFiduciary IS FALSE
+    otherPartyIsAdvisor IS FALSE
+
+-- =============================================================================
+§§ `Test Evaluations`
+-- =============================================================================
+
+-- Test: Own account representation
+#EVAL `own account representation satisfied` `Sample Own Account Rep`
+
+-- Test: Non-reliance representation
+#EVAL `non reliance representation satisfied` `Sample Non Reliance Rep`
+
+-- Test: Permissible communication types
+#EVAL `is permissible communication` TermsAndConditionsInfo
+#EVAL `is permissible communication` MarketInformation
+#EVAL `is permissible communication` InvestmentAdvice
+#EVAL `is permissible communication` Recommendation
+
+-- Test: Risk evaluation representation
+#EVAL `risk evaluation representation satisfied` `Sample Risk Cap`
+
+-- Test: Fiduciary representation
+#EVAL `fiduciary representation satisfied` `Sample Fiduciary Status`
+
+-- Test: Claim barring
+#EVAL `claim barred by section 7` (BadAdviceClaim WITH description IS "Bank gave wrong advice") TRUE
+#EVAL `claim barred by section 7` (MisunderstandingClaim WITH description IS "Did not understand FX risk") TRUE
+#EVAL `claim barred by section 7` (FiduciaryBreachClaim WITH description IS "Bank breached fiduciary duty") TRUE
+#EVAL `claim barred by section 7` (OtherClaim WITH description IS "Breach of contract") TRUE
+
+-- =============================================================================
+-- End of IFEMA Section 7
+-- =============================================================================

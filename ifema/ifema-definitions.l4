@@ -1,0 +1,631 @@
+-- =============================================================================
+-- IFEMA 1997 - Section 1: Definitions
+-- International Foreign Exchange Master Agreement
+-- =============================================================================
+-- This L4 formalization encodes the definitions from IFEMA Section 1,
+-- establishing the type system foundation for FX transactions.
+-- =============================================================================
+
+§ `IFEMA 1997 Definitions`
+
+-- Note: Using built-in DATE functions (DATE_FROM_DMY, DATE_SERIAL, DATE_YEAR, etc.)
+-- instead of importing daydate library
+
+-- =============================================================================
+§§ `Core Domain Types`
+-- =============================================================================
+
+-- "Currency" means money denominated in the lawful currency of any country or the Ecu.
+DECLARE Currency IS ONE OF
+    USD     -- United States Dollar
+    EUR     -- Euro (successor to ECU)
+    GBP     -- British Pound
+    JPY     -- Japanese Yen
+    CHF     -- Swiss Franc
+    CAD     -- Canadian Dollar
+    AUD     -- Australian Dollar
+    Other HAS currencyCode IS A STRING
+
+-- A monetary amount in a specific currency
+DECLARE Amount HAS
+    value    IS A NUMBER
+    currency IS A Currency
+
+-- =============================================================================
+§§ `Party and Office Definitions`
+-- =============================================================================
+
+-- "Parties" means the parties to the Agreement, including their successors
+-- and permitted assigns
+DECLARE Party HAS
+    name              IS A STRING
+    jurisdiction      IS A STRING
+    designatedOffices IS A LIST OF DesignatedOffice
+    baseCurrency      IS A Currency
+
+-- "Designated Office(s)", as to a Party, means the office or offices
+-- specified in Part II of the Schedule.
+DECLARE DesignatedOffice HAS
+    officeName IS A STRING
+    location   IS A STRING
+
+-- Office pairs for netting purposes
+DECLARE OfficePair HAS
+    partyAOffice IS A DesignatedOffice
+    partyBOffice IS A DesignatedOffice
+
+-- =============================================================================
+§§ `Date and Time Definitions`
+-- =============================================================================
+
+-- "Local Banking Day" means (i) for any Currency, a day on which commercial
+-- banks effect deliveries of that Currency in accordance with the market
+-- practice of the relevant foreign exchange market, and (ii) for any Party,
+-- a day in the location of the applicable Designated Office of such Party
+-- on which commercial banks in that location are not authorized or required
+-- by law to close.
+DECLARE LocalBankingDay HAS
+    date     IS A DATE
+    currency IS A Currency
+    location IS A STRING
+
+-- "Business Day" means for purposes of:
+-- (i) clauses (i), (viii) and (xii) of the definition of Event of Default,
+--     a day which is a Local Banking Day for the Non-Defaulting Party;
+-- (ii) solely in relation to delivery of a Currency, a day which is a
+--      Local Banking Day in relation to that Currency; and
+-- (iii) any other provision of the Agreement, a day which is a Local Banking
+--       Day for the applicable Designated Offices of both Parties;
+-- provided, however, that neither Saturday nor Sunday shall be considered
+-- a Business Day for any purpose.
+DECLARE BusinessDayContext IS ONE OF
+    ForEventOfDefault
+    ForCurrencyDelivery
+    ForGeneralProvisions
+
+-- "Value Date" means, with respect to any FX Transaction, the Business Day
+-- agreed by the Parties for delivery of the Currencies to be purchased and
+-- sold pursuant to such FX Transaction
+DECLARE ValueDate HAS
+    date              IS A DATE
+    isSplitSettlement IS A BOOLEAN
+    firstLegDate      IS A MAYBE DATE
+    secondLegDate     IS A MAYBE DATE
+
+-- "Spot Date" means the spot delivery day for the relevant pair of
+-- Currencies as generally used by the relevant foreign exchange market.
+GIVEN ccy1 IS A Currency
+      ccy2 IS A Currency
+      txnDate IS A DATE
+GIVETH A DATE
+`spot date for` MEANS
+    DATE_FROM_SERIAL ((DATE_SERIAL txnDate) PLUS 2)  -- Standard T+2 for most currency pairs
+
+-- =============================================================================
+§§ `Transaction Definitions`
+-- =============================================================================
+
+-- "FX Transaction" means any transaction between the Parties for the purchase
+-- by one Party of an agreed amount in one Currency against the sale by it to
+-- the other of an agreed amount in another Currency, both such amounts either
+-- being deliverable on the same Value Date or, if the Parties have so agreed
+-- in Part VI of the Schedule, being cash-settled in a single Currency
+DECLARE FXTransaction HAS
+    transactionId     IS A STRING
+    tradeDate         IS A DATE
+    valueDate         IS A ValueDate
+    buyerParty        IS A Party
+    sellerParty       IS A Party
+    boughtCurrency    IS A Currency
+    boughtAmount      IS A NUMBER
+    soldCurrency      IS A Currency
+    soldAmount        IS A NUMBER
+    isCashSettled     IS A BOOLEAN
+    settlementCurrency IS A MAYBE Currency
+    buyerOffice       IS A DesignatedOffice
+    sellerOffice      IS A DesignatedOffice
+
+-- "Currency Obligation" means any obligation of a Party to deliver a Currency
+-- pursuant to an FX Transaction or the application of Section 3.3(a) or (b).
+DECLARE CurrencyObligation HAS
+    obligationId   IS A STRING
+    obligor        IS A Party
+    obligee        IS A Party
+    currency       IS A Currency
+    amount         IS A NUMBER
+    valueDate      IS A DATE
+    sourceTransaction IS A MAYBE FXTransaction
+    isFromNovation IS A BOOLEAN
+
+-- =============================================================================
+§§ `Confirmation`
+-- =============================================================================
+
+-- "Confirmation" means a writing (including telex, facsimile or other
+-- electronic means from which it is possible to produce a hard copy)
+-- evidencing an FX Transaction, and specifying:
+-- (i) the Parties thereto and the Designated Offices through which they
+--     are respectively acting,
+-- (ii) the amounts of the Currencies being bought or sold and by which Party,
+-- (iii) the Value Date, and
+-- (iv) any other term generally included in such a writing
+DECLARE Confirmation HAS
+    confirmationId    IS A STRING
+    transaction       IS A FXTransaction
+    issuingParty      IS A Party
+    receivingParty    IS A Party
+    issueDate         IS A DATE
+    isAcknowledged    IS A BOOLEAN
+    acknowledgementDate IS A MAYBE DATE
+
+-- =============================================================================
+§§ `Credit Support Definitions`
+-- =============================================================================
+
+-- "Credit Support Document", as to a Party (the "first Party"), means a
+-- guaranty, hypothecation agreement, margin or security agreement or document,
+-- or any other document containing an obligation of a third party
+-- ("Credit Support Provider") or of the first Party in favor of the other
+-- Party supporting any obligations of the first Party under the Agreement.
+DECLARE CreditSupportDocument HAS
+    documentId          IS A STRING
+    supportedParty      IS A Party
+    beneficiaryParty    IS A Party
+    creditSupportProvider IS A MAYBE CreditSupportProvider
+    documentType        IS A CreditSupportType
+
+DECLARE CreditSupportProvider HAS
+    name         IS A STRING
+    jurisdiction IS A STRING
+
+DECLARE CreditSupportType IS ONE OF
+    Guaranty
+    HypothecationAgreement
+    MarginAgreement
+    SecurityAgreement
+    OtherSupport HAS description IS A STRING
+
+-- "Credit Support" has the meaning given to it in Section 5.2
+-- (credit support or other collateral held by a party)
+DECLARE CreditSupport HAS
+    supportId    IS A STRING
+    holder       IS A Party
+    provider     IS A Party
+    currency     IS A Currency
+    value        IS A NUMBER
+    isCash       IS A BOOLEAN
+    document     IS A MAYBE CreditSupportDocument
+
+-- =============================================================================
+§§ `Specified Indebtedness and Transactions`
+-- =============================================================================
+
+-- "Specified Indebtedness" means any obligation (whether present or future,
+-- contingent or otherwise, as principal or surety or otherwise) in respect
+-- of borrowed money, other than in respect of deposits received.
+DECLARE SpecifiedIndebtedness HAS
+    indebtednessId IS A STRING
+    obligor        IS A Party
+    currency       IS A Currency
+    amount         IS A NUMBER
+    isPrincipal    IS A BOOLEAN
+    isSurety       IS A BOOLEAN
+    isContingent   IS A BOOLEAN
+    dueDate        IS A MAYBE DATE
+
+-- "Specified Transaction" means any transaction between one Party to the
+-- Agreement (or any Credit Support Provider of such Party) and the other
+-- Party to the Agreement (or any Credit Support Provider of such Party)
+-- which is a rate swap transaction, basis swap, forward rate transaction,
+-- commodity swap, commodity option, equity or equity linked swap, ...
+DECLARE SpecifiedTransactionType IS ONE OF
+    RateSwap
+    BasisSwap
+    ForwardRate
+    CommoditySwap
+    CommodityOption
+    EquitySwap
+    EquityLinkedSwap
+    EquityIndexOption
+    BondOption
+    InterestRateOption
+    ForeignExchange
+    CapTransaction
+    FloorTransaction
+    CollarTransaction
+    CurrencySwap
+    CrossCurrencyRateSwap
+    CurrencyOption
+    OtherDerivative HAS description IS A STRING
+
+DECLARE SpecifiedTransaction HAS
+    transactionId   IS A STRING
+    transactionType IS A SpecifiedTransactionType
+    partyA          IS A Party
+    partyB          IS A Party
+    notionalAmount  IS A Amount
+    effectiveDate   IS A DATE
+    terminationDate IS A DATE
+
+-- =============================================================================
+§§ `Threshold Amount`
+-- =============================================================================
+
+-- "Threshold Amount" means the amount specified as such for each Party
+-- in Part VIII of the Schedule.
+DECLARE ThresholdAmount HAS
+    party    IS A Party
+    currency IS A Currency
+    amount   IS A NUMBER
+
+-- =============================================================================
+§§ `Netting Office Designations`
+-- =============================================================================
+
+-- "Settlement Netting Office(s)", in respect of a Party, means the
+-- Designated Office(s) specified in Part V of the Schedule.
+DECLARE SettlementNettingOffice HAS
+    party  IS A Party
+    office IS A DesignatedOffice
+
+-- "Novation Netting Office(s)", in respect of a Party, means the
+-- Designated Office(s) specified in Part V of the Schedule.
+DECLARE NovationNettingOffice HAS
+    party  IS A Party
+    office IS A DesignatedOffice
+
+-- "Matched Pair Novation Netting Office(s)", in respect of a Party,
+-- means the Designated Office(s) specified in Part V of the Schedule.
+DECLARE MatchedPairNovationNettingOffice HAS
+    party  IS A Party
+    office IS A DesignatedOffice
+
+-- =============================================================================
+§§ `Close-Out Definitions`
+-- =============================================================================
+
+-- "Close-Out Date" means a day on which, pursuant to the provisions of
+-- Section 5.1, the Non-Defaulting Party closes out Currency Obligations
+-- or such close-out occurs automatically.
+DECLARE CloseOutDate HAS
+    date        IS A DATE
+    isAutomatic IS A BOOLEAN
+    triggeringEvent IS A EventOfDefault
+
+-- "Close-Out Amount" has the meaning given to it in Section 5.1
+-- (the amount of a Currency Obligation, possibly with interest)
+DECLARE CloseOutAmount HAS
+    currencyObligation IS A CurrencyObligation
+    originalAmount     IS A NUMBER
+    interestAdded      IS A NUMBER
+    totalAmount        IS A NUMBER
+    convertedToBase    IS A NUMBER
+    baseCurrency       IS A Currency
+
+-- "Closing Gain", as to the Non-Defaulting Party, means the difference
+-- described as such in relation to a particular Value Date under Section 5.1.
+DECLARE ClosingGain HAS
+    valueDate   IS A DATE
+    amount      IS A NUMBER
+    baseCurrency IS A Currency
+
+-- "Closing Loss", as to the Non-Defaulting Party, means the difference
+-- described as such in relation to a particular Value Date under Section 5.1.
+DECLARE ClosingLoss HAS
+    valueDate   IS A DATE
+    amount      IS A NUMBER
+    baseCurrency IS A Currency
+
+-- =============================================================================
+§§ `Event of Default`
+-- =============================================================================
+
+-- "Event of Default" means the occurrence of any of the following with
+-- respect to a Party (the "Defaulting Party", the other Party being the
+-- "Non-Defaulting Party"):
+DECLARE EventOfDefaultType IS ONE OF
+    -- (i)(A) default in any payment when due under the Agreement
+    PaymentDefault HAS
+        currencyObligation IS A CurrencyObligation
+        daysPastDue        IS A NUMBER
+
+    -- (i)(B) fail to perform or comply with any other obligation
+    OtherObligationDefault HAS
+        obligationDescription IS A STRING
+        daysSinceNotice       IS A NUMBER
+
+    -- (ii) commence a voluntary Insolvency Proceeding
+    VoluntaryInsolvencyProceeding
+
+    -- (iii) governmental authority commences Insolvency Proceeding
+    GovernmentInsolvencyAction HAS
+        authority   IS A STRING
+        actionType  IS A STRING
+
+    -- (iv) involuntary Insolvency Proceeding commenced by third party
+    InvoluntaryInsolvencyProceeding HAS
+        petitioner      IS A STRING
+        daysOutstanding IS A NUMBER
+
+    -- (v) party is bankrupt or insolvent
+    BankruptOrInsolvent
+
+    -- (vi) fails to pay debts as they become due
+    FailureToPayDebts
+
+    -- (vii) disaffirm, disclaim or repudiate any Currency Obligation
+    RepudiationOfObligation HAS
+        currencyObligation IS A CurrencyObligation
+
+    -- (viii) representation or warranty false or misleading
+    FalseRepresentation HAS
+        representationDescription IS A STRING
+        daysSinceNotice           IS A NUMBER
+
+    -- (ix) merger/consolidation with materially weaker entity or
+    --      failure to assume obligations
+    MergerDefault HAS
+        resultingEntity      IS A STRING
+        isCreditworthinessWeaker IS A BOOLEAN
+        failedToAssumeObligations IS A BOOLEAN
+
+    -- (x) cross-default on Specified Indebtedness
+    CrossDefault HAS
+        specifiedIndebtedness IS A SpecifiedIndebtedness
+        isAccelerated         IS A BOOLEAN
+
+    -- (xi) breach of Specified Transaction
+    SpecifiedTransactionDefault HAS
+        specifiedTransaction IS A SpecifiedTransaction
+        isLiquidated         IS A BOOLEAN
+
+    -- (xii) Credit Support default
+    CreditSupportDefault HAS
+        creditSupportDocument IS A CreditSupportDocument
+        failureType           IS A CreditSupportFailureType
+
+    -- (xiii) any other condition specified in Part IX of Schedule
+    OtherScheduledDefault HAS
+        description IS A STRING
+
+DECLARE CreditSupportFailureType IS ONE OF
+    FailureToComply
+    DocumentExpired
+    Disaffirmation
+    FalseRepresentation
+    ProviderInsolvency
+
+-- Full Event of Default record
+DECLARE EventOfDefault HAS
+    eventId         IS A STRING
+    defaultingParty IS A Party
+    nonDefaultingParty IS A Party
+    eventType       IS A EventOfDefaultType
+    eventDate       IS A DATE
+    noticeDate      IS A MAYBE DATE
+    isContinuing    IS A BOOLEAN
+
+-- =============================================================================
+§§ `Insolvency Proceeding`
+-- =============================================================================
+
+-- "Insolvency Proceeding" means a case or proceeding seeking a judgment of
+-- or arrangement for insolvency, bankruptcy, composition, rehabilitation,
+-- reorganization, administration, winding-up, liquidation or other similar
+-- relief with respect to the Defaulting Party or its debts or assets, or
+-- seeking the appointment of a trustee, receiver, liquidator, conservator,
+-- administrator, custodian or other similar official (each, a "Custodian")
+DECLARE InsolvencyProceedingType IS ONE OF
+    Insolvency
+    Bankruptcy
+    Composition
+    Rehabilitation
+    Reorganization
+    Administration
+    WindingUp
+    Liquidation
+    OtherSimilarRelief HAS description IS A STRING
+
+-- "Custodian" - trustee, receiver, liquidator, conservator, administrator,
+-- custodian or other similar official
+DECLARE CustodianType IS ONE OF
+    Trustee
+    Receiver
+    Liquidator
+    Conservator
+    Administrator
+    Custodian
+    OtherOfficial HAS title IS A STRING
+
+DECLARE InsolvencyProceeding HAS
+    proceedingId    IS A STRING
+    party           IS A Party
+    proceedingType  IS A InsolvencyProceedingType
+    custodian       IS A MAYBE CustodianType
+    filingDate      IS A DATE
+    isVoluntary     IS A BOOLEAN
+    isDismissed     IS A BOOLEAN
+    dismissalDate   IS A MAYBE DATE
+
+-- =============================================================================
+§§ `LIBOR Definition`
+-- =============================================================================
+
+-- "LIBOR", with respect to any Currency and date, means the average rate
+-- at which deposits in the Currency for the relevant amount and time period
+-- are offered by major banks in the London interbank market as of 11:00 a.m.
+-- (London time) on such date
+DECLARE LIBORRate HAS
+    currency   IS A Currency
+    date       IS A DATE
+    rate       IS A NUMBER
+    timePeriod IS A STRING
+    isLondonMarket IS A BOOLEAN
+
+-- =============================================================================
+§§ `Agreement Structure`
+-- =============================================================================
+
+-- "Agreement" has the meaning given to it in Section 2.2
+-- (Master Agreement + Schedule + all FX Transaction terms + Confirmations)
+DECLARE Agreement HAS
+    agreementId     IS A STRING
+    effectiveDate   IS A DATE
+    partyA          IS A Party
+    partyB          IS A Party
+    governingLaw    IS A STRING
+    jurisdiction    IS A STRING
+    schedule        IS A Schedule
+
+-- "Master Agreement" means the terms and conditions set forth in this
+-- Master Agreement, including the Schedule.
+DECLARE MasterAgreement HAS
+    version      IS A STRING
+    effectiveDate IS A DATE
+
+-- "Schedule" means the Schedule attached to and part of this Master Agreement
+DECLARE Schedule HAS
+    -- Part I: Existing FX Transactions
+    existingTransactions IS A LIST OF FXTransaction
+    -- Part II: Designated Offices
+    partyADesignatedOffices IS A LIST OF DesignatedOffice
+    partyBDesignatedOffices IS A LIST OF DesignatedOffice
+    -- Part III: Notice Details
+    partyANoticeDetails IS A NoticeDetails
+    partyBNoticeDetails IS A NoticeDetails
+    -- Part IV: Payment Details
+    partyAPaymentDetails IS A PaymentDetails
+    partyBPaymentDetails IS A PaymentDetails
+    -- Part V: Netting Offices
+    settlementNettingOffices IS A LIST OF OfficePair
+    novationNettingOffices IS A LIST OF OfficePair
+    matchedPairNettingOffices IS A LIST OF OfficePair
+    -- Part VI: Cash Settlement option
+    cashSettlementApplies IS A BOOLEAN
+    -- Part VII: Base Currency
+    partyABaseCurrency IS A Currency
+    partyBBaseCurrency IS A Currency
+    -- Part VIII: Threshold Amounts
+    partyAThreshold IS A ThresholdAmount
+    partyBThreshold IS A ThresholdAmount
+    -- Part IX: Additional Events of Default
+    additionalEventsOfDefault IS A LIST OF STRING
+    -- Part X: Automatic Close-Out modifications
+    automaticCloseOutModified IS A BOOLEAN
+    -- Part XI: Adequate Assurances
+    adequateAssurancesApplies IS A BOOLEAN
+    -- Part XII: Governing Law
+    governingLaw IS A STRING
+    -- Part XIII: Jurisdiction
+    jurisdiction IS A STRING
+    -- Part XIV: Process Agents
+    partyAProcessAgent IS A MAYBE ProcessAgent
+    partyBProcessAgent IS A MAYBE ProcessAgent
+    -- Part XV: Additional Representations
+    additionalRepresentations IS A LIST OF STRING
+    -- Part XVI: Additional Covenants
+    additionalCovenants IS A LIST OF STRING
+
+DECLARE NoticeDetails HAS
+    address   IS A STRING
+    telex     IS A MAYBE STRING
+    facsimile IS A MAYBE STRING
+    telephone IS A MAYBE STRING
+    attention IS A STRING
+
+DECLARE PaymentDetails HAS
+    bankName      IS A STRING
+    bankAddress   IS A STRING
+    accountNumber IS A STRING
+    routingNumber IS A MAYBE STRING
+    swiftCode     IS A MAYBE STRING
+
+DECLARE ProcessAgent HAS
+    name    IS A STRING
+    address IS A STRING
+
+-- =============================================================================
+§§ `Helper Functions`
+-- =============================================================================
+
+-- Calculate days between two dates
+GIVEN startDt IS A DATE
+      endDt IS A DATE
+GIVETH A NUMBER
+`days between` MEANS
+    (DATE_SERIAL endDt) MINUS (DATE_SERIAL startDt)
+
+-- Check if a date is a weekend (Saturday = 6, Sunday = 0 in ISO week)
+GIVEN dt IS A DATE
+GIVETH A BOOLEAN
+`is weekend date` MEANS
+    dayOfWeek EQUALS 6 OR dayOfWeek EQUALS 0
+    WHERE
+        dayOfWeek MEANS (DATE_SERIAL dt) MODULO 7
+
+-- Check if an amount exceeds threshold
+GIVEN amt IS AN Amount
+      threshold IS A ThresholdAmount
+GIVETH A BOOLEAN
+`exceeds threshold` MEANS
+    amt's currency EQUALS threshold's currency
+    AND amt's value AT LEAST threshold's amount
+
+-- =============================================================================
+§§ `Test Data`
+-- =============================================================================
+
+-- Sample currencies for testing
+`Sample USD` MEANS USD
+`Sample EUR` MEANS EUR
+`Sample GBP` MEANS GBP
+
+-- Sample party
+`Bank A New York Office` MEANS
+    DesignatedOffice WITH
+        officeName IS "New York Main"
+        location IS "New York, NY"
+
+`Bank A` MEANS Party WITH
+    name IS "First National Bank"
+    jurisdiction IS "New York"
+    designatedOffices IS `Bank A New York Office` FOLLOWED BY EMPTY
+    baseCurrency IS USD
+
+`Bank B London Office` MEANS
+    DesignatedOffice WITH
+        officeName IS "London Main"
+        location IS "London, UK"
+
+`Bank B` MEANS Party WITH
+    name IS "European Credit Bank"
+    jurisdiction IS "United Kingdom"
+    designatedOffices IS `Bank B London Office` FOLLOWED BY EMPTY
+    baseCurrency IS GBP
+
+-- =============================================================================
+§§ `Test Evaluations`
+-- =============================================================================
+
+-- Test date functions
+`Test Trade Date` MEANS DATE_FROM_DMY 15 1 2025
+`Test Spot Date` MEANS `spot date for` USD EUR `Test Trade Date`
+
+-- Test days between
+`Test Days` MEANS `days between` `Test Trade Date` `Test Spot Date`
+
+-- Test weekend check
+`Test Weekend` MEANS `is weekend date` (DATE_FROM_DMY 18 1 2025)  -- Saturday
+`Test Weekday` MEANS `is weekend date` (DATE_FROM_DMY 15 1 2025)  -- Wednesday
+
+#EVAL `Test Trade Date`
+#EVAL `Test Spot Date`
+#EVAL `Test Days`
+#EVAL `Test Weekend`
+#EVAL `Test Weekday`
+#EVAL `Bank A`'s name
+#EVAL `Bank B`'s baseCurrency
+
+-- =============================================================================
+-- End of IFEMA Definitions
+-- =============================================================================

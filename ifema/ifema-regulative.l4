@@ -1,0 +1,370 @@
+-- =============================================================================
+-- IFEMA 1997 - Regulative Rules (Party Obligations)
+-- International Foreign Exchange Master Agreement
+-- =============================================================================
+-- This L4 formalization encodes the deontic (regulative) aspects of IFEMA
+-- using L4's PARTY/MUST/MAY/SHANT/HENCE/LEST syntax for state machines.
+-- =============================================================================
+
+§ `IFEMA Regulative Rules`
+
+-- =============================================================================
+§§ `Types for Regulative Rules`
+-- =============================================================================
+
+-- Party identifiers (for the two counterparties in a master agreement)
+DECLARE IFEMAParty IS ONE OF PartyA, PartyB
+
+-- Actions that parties can take under IFEMA
+DECLARE IFEMAAction IS ONE OF
+    -- §3.1 Settlement actions
+    DeliverCurrency HAS currency IS A STRING, amount IS A NUMBER
+
+    -- §2.3 Confirmation actions
+    SendConfirmation HAS transactionId IS A STRING
+    ObjectToConfirmation HAS confirmationId IS A STRING
+
+    -- §4.2 Covenant actions
+    MaintainAuthorizations
+    NotifyDefault HAS eventDescription IS A STRING
+
+    -- §5.1 Close-out actions
+    IssueCloseOutNotice
+    PerformLiquidation
+
+    -- §5.4 Payment actions
+    PayNetSettlement HAS amount IS A NUMBER
+
+    -- §5.5 Suspension actions
+    SuspendPerformance
+
+    -- §6.1 Force majeure actions
+    NotifyForceMajeure HAS eventDescription IS A STRING
+    TransferToAlternateOffice
+
+    -- §8.5 Termination actions
+    IssueTerminationNotice
+
+-- =============================================================================
+§§ `3.1 Settlement - Currency Delivery Obligation`
+-- =============================================================================
+
+-- "each Party shall deliver to the other Party the amount of the Currency
+-- to be delivered by it under each Currency Obligation on the Value Date"
+
+-- The delivery obligation as a provision (state machine)
+-- Obligor must deliver within the agreed timeframe, or breach occurs
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Section 3.1 Delivery` MEANS
+    PARTY PartyA
+    MUST DeliverCurrency ccy amt
+    WITHIN valueDateDays
+    HENCE `delivery completed`
+    LEST `payment default under clause i A`
+    WHERE
+        ccy MEANS "USD"
+        amt MEANS 1000000
+        valueDateDays MEANS 2
+
+-- After delivery, the obligation is discharged
+GIVETH PROVISION IFEMAParty IFEMAAction
+`delivery completed` MEANS FULFILLED
+
+-- Payment default triggers Event of Default (i)(A), but only after 2 Business Day cure period
+GIVETH PROVISION IFEMAParty IFEMAAction
+`payment default under clause i A` MEANS
+    PARTY PartyA
+    MUST DeliverCurrency ccy amt
+    WITHIN 2  -- 2 Business Days grace period after notice
+    HENCE FULFILLED
+    LEST BREACH
+    WHERE
+        ccy MEANS "USD"
+        amt MEANS 1000000
+
+-- =============================================================================
+§§ `2.3 Confirmation - Prompt Confirmation`
+-- =============================================================================
+
+-- "FX Transactions shall be promptly confirmed by the Parties"
+-- Note: Failure does NOT invalidate the transaction
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Section 2.3 Confirmation` MEANS
+    PARTY PartyA
+    MAY DO SendConfirmation txnId
+    WHERE txnId MEANS "FX-001"
+
+-- =============================================================================
+§§ `8.15 Confirmation Objection - 3 Business Day Window`
+-- =============================================================================
+
+-- "Unless either Party objects... within three (3) Business Days of receipt"
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Section 8.15 Confirmation Objection` MEANS
+    PARTY PartyB
+    MAY DO ObjectToConfirmation confId
+    WITHIN 3  -- 3 Business Days
+    WHERE confId MEANS "CONF-001"
+
+-- =============================================================================
+§§ `4.2 Covenant - Notify of Default`
+-- =============================================================================
+
+-- "(ii) it will promptly notify the other Party of the occurrence of any
+-- Event of Default with respect to itself"
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Section 4.2 Default Notification` MEANS
+    PARTY PartyA
+    MUST NotifyDefault eventDesc
+    WITHIN 1  -- "promptly" interpreted as 1 Business Day
+    HENCE FULFILLED
+    LEST `covenant breach notification`
+    WHERE eventDesc MEANS "Event of Default occurred"
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`covenant breach notification` MEANS BREACH
+
+-- =============================================================================
+§§ `5.1 Close-Out Right - Non-Defaulting Party`
+-- =============================================================================
+
+-- "the Non-Defaulting Party shall have the right to close out all...
+-- outstanding Currency Obligations"
+
+-- Non-Defaulting Party may exercise close-out (this is a right, not obligation)
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Section 5.1 Close Out Right` MEANS
+    PARTY PartyB  -- Assume PartyB is Non-Defaulting
+    MAY DO IssueCloseOutNotice
+    HENCE `close out effective`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`close out effective` MEANS
+    PARTY PartyB
+    MUST PerformLiquidation
+    WITHIN 5  -- Reasonable time to calculate
+    HENCE `liquidation complete`
+    LEST BREACH
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`liquidation complete` MEANS FULFILLED
+
+-- =============================================================================
+§§ `5.4 Settlement Payment - After Close-Out`
+-- =============================================================================
+
+-- "The net amount payable... shall be paid by the close of business on the
+-- Business Day following the receipt... of notice of... settlement calculation"
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Section 5.4 Settlement Payment` MEANS
+    PARTY PartyA  -- Defaulting party pays
+    MUST PayNetSettlement netAmt
+    WITHIN 1  -- By close of business on following Business Day
+    HENCE FULFILLED
+    LEST `late payment interest accrues`
+    WHERE netAmt MEANS 500000
+
+-- Late payment: interest accrues but obligation continues
+GIVETH PROVISION IFEMAParty IFEMAAction
+`late payment interest accrues` MEANS
+    PARTY PartyA
+    MUST PayNetSettlement netAmtWithInterest
+    WITHIN 30  -- Extended period with interest
+    HENCE FULFILLED
+    LEST BREACH
+    WHERE netAmtWithInterest MEANS 505000  -- Plus overnight LIBOR
+
+-- =============================================================================
+§§ `5.5 Suspension Right`
+-- =============================================================================
+
+-- "the other Party may... suspend its obligation to perform under the Agreement"
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Section 5.5 Suspension Right` MEANS
+    PARTY PartyB  -- Non-Defaulting party
+    MAY DO SuspendPerformance
+    -- No deadline - can suspend at any time while default continues
+    -- No LEST - suspension is without penalty
+
+-- =============================================================================
+§§ `6.1 Force Majeure Notice`
+-- =============================================================================
+
+-- "the Party for whom such performance has been prevented, hindered or delayed...
+-- shall promptly give notice thereof to the other Party"
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Section 6.1 Force Majeure Notice` MEANS
+    PARTY PartyA  -- Affected party
+    MUST NotifyForceMajeure eventDesc
+    WITHIN 1  -- "promptly"
+    HENCE `force majeure notice given`
+    LEST `force majeure notice delayed`
+    WHERE eventDesc MEANS "Force majeure event"
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`force majeure notice given` MEANS
+    PARTY PartyA
+    MAY DO TransferToAlternateOffice
+    WITHIN 20  -- "before twenty (20) days after it gives notice"
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`force majeure notice delayed` MEANS FULFILLED  -- Late notice doesn't void force majeure
+
+-- =============================================================================
+§§ `8.5 Termination`
+-- =============================================================================
+
+-- "Each of the Parties may terminate the Agreement at any time by seven (7)
+-- days' prior written notice"
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Section 8.5 Termination` MEANS
+    PARTY PartyA
+    MAY DO IssueTerminationNotice
+    HENCE `termination effective`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`termination effective` MEANS
+    -- After 7 days, termination takes effect
+    -- But outstanding Currency Obligations continue
+    FULFILLED
+
+-- =============================================================================
+§§ `8.14 Adequate Assurances`
+-- =============================================================================
+
+-- "the failure by a Party to give adequate assurances... within two (2)
+-- Business Days of a written request... shall be an Event of Default"
+
+DECLARE AdequateAssurancesAction IS ONE OF
+    RequestAssurances
+    ProvideAssurances HAS assuranceDescription IS A STRING
+
+GIVETH PROVISION IFEMAParty AdequateAssurancesAction
+`Section 8.14 Adequate Assurances` MEANS
+    PARTY PartyA
+    MUST ProvideAssurances desc
+    WITHIN 2  -- 2 Business Days
+    HENCE FULFILLED
+    LEST BREACH  -- Event of Default
+    WHERE desc MEANS "Financial statements and credit rating confirmation"
+
+-- =============================================================================
+§§ `Complete Contract Flow - Simple FX Transaction`
+-- =============================================================================
+
+-- A complete workflow for a simple FX transaction under IFEMA
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Simple FX Transaction` MEANS
+    PARTY PartyA
+    MUST DeliverCurrency soldCcy soldAmt
+    WITHIN 2  -- Value Date (T+2)
+    HENCE
+        PARTY PartyB
+        MUST DeliverCurrency boughtCcy boughtAmt
+        WITHIN 2
+        HENCE FULFILLED
+        LEST `PartyB payment default`
+    LEST `PartyA payment default`
+    WHERE
+        soldCcy MEANS "USD"
+        soldAmt MEANS 1100000
+        boughtCcy MEANS "EUR"
+        boughtAmt MEANS 1000000
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`PartyA payment default` MEANS BREACH
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`PartyB payment default` MEANS BREACH
+
+-- =============================================================================
+§§ `Test Traces`
+-- =============================================================================
+
+-- Test: Successful delivery on time
+#TRACE `Section 3.1 Delivery` AT 0 WITH
+    PARTY PartyA DOES DeliverCurrency "USD" 1000000 AT 1
+
+-- Test: Late delivery triggers grace period
+#TRACE `Section 3.1 Delivery` AT 0 WITH
+    (`WAIT UNTIL` 5)
+
+-- Test: Confirmation sent
+#TRACE `Section 2.3 Confirmation` AT 0 WITH
+    PARTY PartyA DOES SendConfirmation "FX-001" AT 1
+
+-- Test: Confirmation objection within window
+#TRACE `Section 8.15 Confirmation Objection` AT 0 WITH
+    PARTY PartyB DOES ObjectToConfirmation "CONF-001" AT 2
+
+-- Test: Close-out exercise
+#TRACE `Section 5.1 Close Out Right` AT 0 WITH
+    PARTY PartyB DOES IssueCloseOutNotice AT 1
+    PARTY PartyB DOES PerformLiquidation AT 3
+
+-- Test: Settlement payment on time
+#TRACE `Section 5.4 Settlement Payment` AT 0 WITH
+    PARTY PartyA DOES PayNetSettlement 500000 AT 1
+
+-- Test: Suspension exercised
+#TRACE `Section 5.5 Suspension Right` AT 0 WITH
+    PARTY PartyB DOES SuspendPerformance AT 1
+
+-- Test: Force majeure notice and transfer
+#TRACE `Section 6.1 Force Majeure Notice` AT 0 WITH
+    PARTY PartyA DOES NotifyForceMajeure "Act of state" AT 1
+    PARTY PartyA DOES TransferToAlternateOffice AT 10
+
+-- Test: Termination
+#TRACE `Section 8.5 Termination` AT 0 WITH
+    PARTY PartyA DOES IssueTerminationNotice AT 1
+
+-- Test: Adequate assurances provided
+#TRACE `Section 8.14 Adequate Assurances` AT 0 WITH
+    PARTY PartyA DOES ProvideAssurances "Credit rating AA" AT 1
+
+-- Test: Simple FX transaction - both parties perform
+#TRACE `Simple FX Transaction` AT 0 WITH
+    PARTY PartyA DOES DeliverCurrency "USD" 1100000 AT 1
+    PARTY PartyB DOES DeliverCurrency "EUR" 1000000 AT 2
+
+-- Test: Simple FX transaction - PartyA defaults
+#TRACE `Simple FX Transaction` AT 0 WITH
+    (`WAIT UNTIL` 5)
+
+-- =============================================================================
+§§ `Summary: IFEMA Deontic Structure`
+-- =============================================================================
+
+-- MUST obligations (breach if not performed):
+-- - 3.1: Deliver currency on value date
+-- - 4.2(ii): Notify counterparty of defaults
+-- - 5.1(b): Perform liquidation after close-out notice
+-- - 5.4: Pay net settlement amount
+-- - 6.1: Give prompt notice of force majeure
+-- - 8.14: Provide adequate assurances when requested
+
+-- MAY permissions (no breach if not performed):
+-- - 2.3: Send confirmation (recommended but not required)
+-- - 5.1(a): Exercise close-out right
+-- - 5.5: Suspend performance
+-- - 6.1/6.2: Transfer to alternate office
+-- - 8.5: Terminate agreement
+-- - 8.15: Object to confirmation terms
+
+-- State transitions:
+-- Normal flow: Created -> Pending -> Due -> Performed -> FULFILLED
+-- Breach flow: Due -> Breached -> BREACHED
+-- Grace period: Due -> Grace -> Performed | BREACHED
+
+-- =============================================================================
+-- End of IFEMA Regulative Rules
+-- =============================================================================

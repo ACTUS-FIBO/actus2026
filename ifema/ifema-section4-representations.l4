@@ -1,0 +1,466 @@
+-- =============================================================================
+-- IFEMA 1997 - Section 4: Representations, Warranties and Covenants
+-- International Foreign Exchange Master Agreement
+-- =============================================================================
+-- This L4 formalization encodes the representations, warranties and covenants
+-- from IFEMA Section 4, establishing the conditions each party affirms.
+-- =============================================================================
+
+IMPORT ifema-definitions (Party, Currency, DesignatedOffice, EventOfDefault)
+
+§ `IFEMA Section 4 Representations Warranties and Covenants`
+
+-- =============================================================================
+§§ `4.1 Representations and Warranties`
+-- =============================================================================
+
+-- "Each Party represents and warrants to the other Party as of the Effective
+-- Date and as of the date of each FX Transaction..."
+
+-- Representation types that each party makes
+DECLARE RepresentationType IS ONE OF
+    -- (i) Authority to enter into Agreement
+    AuthorityToEnter
+    -- (ii) Persons authorized to act
+    PersonsAuthorized
+    -- (iii) Agreement binding and enforceable
+    BindingAndEnforceable
+    -- (iv) No Event of Default continuing
+    NoEventOfDefault
+    -- (v) Acts as principal
+    ActsAsPrincipal
+    -- (vi) Additional representations from Schedule Part XV
+    AdditionalRepresentation HAS description IS A STRING
+
+-- Status of a representation
+DECLARE RepresentationStatus IS ONE OF
+    RepresentationTrue
+    RepresentationFalse
+    RepresentationUnknown
+
+-- A representation made by a party
+DECLARE Representation HAS
+    party            IS A Party
+    representationType IS A RepresentationType
+    asOfDate         IS A DATE
+    status           IS A RepresentationStatus
+
+-- §4.1(i): "it has authority to enter into the Agreement"
+GIVEN party IS A Party
+      agreementDate IS A DATE
+GIVETH A Representation
+`authority representation` MEANS
+    Representation WITH
+        party IS party
+        representationType IS AuthorityToEnter
+        asOfDate IS agreementDate
+        status IS RepresentationTrue
+
+-- §4.1(ii): "the persons entering into the Agreement on its behalf have been
+-- duly authorized to do so"
+GIVEN party IS A Party
+      agreementDate IS A DATE
+GIVETH A Representation
+`authorization representation` MEANS
+    Representation WITH
+        party IS party
+        representationType IS PersonsAuthorized
+        asOfDate IS agreementDate
+        status IS RepresentationTrue
+
+-- §4.1(iii): "the Agreement is binding upon it and enforceable against it"
+-- Subject to standard qualifications (bankruptcy, equity principles)
+DECLARE EnforceabilityQualification IS ONE OF
+    BankruptcyLaws
+    ReorganizationLaws
+    InsolvencyLaws
+    MoratoriumLaws
+    SimilarCreditorRightsLaws
+    EquityPrinciples
+
+-- Check if agreement is enforceable with standard qualifications
+GIVEN party IS A Party
+      agreementDate IS A DATE
+      violatesOtherAgreements IS A BOOLEAN
+GIVETH A Representation
+`enforceability representation` MEANS
+    Representation WITH
+        party IS party
+        representationType IS BindingAndEnforceable
+        asOfDate IS agreementDate
+        status IS theStatus
+    WHERE
+        theStatus MEANS
+            IF violatesOtherAgreements
+            THEN RepresentationFalse
+            ELSE RepresentationTrue
+
+-- §4.1(iv): "no Event of Default, or event which, with notice or lapse of time
+-- or both, would constitute an Event of Default, has occurred and is continuing"
+DECLARE PotentialDefault HAS
+    eventDescription IS A STRING
+    requiresNotice   IS A BOOLEAN
+    requiresTimeLapse IS A BOOLEAN
+    wouldBecomeDefault IS A BOOLEAN
+
+GIVEN party IS A Party
+      currentDate IS A DATE
+      hasCurrentDefault IS A BOOLEAN
+      potentialDefaults IS A LIST OF PotentialDefault
+GIVETH A Representation
+`no default representation` MEANS
+    Representation WITH
+        party IS party
+        representationType IS NoEventOfDefault
+        asOfDate IS currentDate
+        status IS theStatus
+    WHERE
+        theStatus MEANS
+            IF hasCurrentDefault
+            THEN RepresentationFalse
+            ELSE IF `has potential default` potentialDefaults
+                 THEN RepresentationFalse
+                 ELSE RepresentationTrue
+
+-- Helper: check if any potential default exists
+GIVEN defaults IS A LIST OF PotentialDefault
+GIVETH A BOOLEAN
+`has potential default` MEANS
+    CONSIDER defaults
+    WHEN EMPTY THEN FALSE
+    WHEN head FOLLOWED BY tail THEN
+        IF head's wouldBecomeDefault
+        THEN TRUE
+        ELSE `has potential default` tail
+
+-- §4.1(v): "it acts as principal in entering into each FX Transaction"
+GIVEN party IS A Party
+      transactionDate IS A DATE
+      isActingAsPrincipal IS A BOOLEAN
+GIVETH A Representation
+`principal representation` MEANS
+    Representation WITH
+        party IS party
+        representationType IS ActsAsPrincipal
+        asOfDate IS transactionDate
+        status IS theStatus
+    WHERE
+        theStatus MEANS
+            IF isActingAsPrincipal
+            THEN RepresentationTrue
+            ELSE RepresentationFalse
+
+-- §4.1(vi): Additional representations from Part XV of Schedule
+GIVEN party IS A Party
+      description IS A STRING
+      asOfDate IS A DATE
+      isSatisfied IS A BOOLEAN
+GIVETH A Representation
+`additional representation` MEANS
+    Representation WITH
+        party IS party
+        representationType IS (AdditionalRepresentation WITH description IS description)
+        asOfDate IS asOfDate
+        status IS theStatus
+    WHERE
+        theStatus MEANS
+            IF isSatisfied
+            THEN RepresentationTrue
+            ELSE RepresentationFalse
+
+-- =============================================================================
+§§ `4.1 Combined Representation Check`
+-- =============================================================================
+
+-- All representations a party makes at a given date
+DECLARE PartyRepresentations HAS
+    party               IS A Party
+    asOfDate            IS A DATE
+    authorityRep        IS A Representation
+    authorizationRep    IS A Representation
+    enforceabilityRep   IS A Representation
+    noDefaultRep        IS A Representation
+    principalRep        IS A Representation
+    additionalReps      IS A LIST OF Representation
+    allRepresentationsTrue IS A BOOLEAN
+
+-- Check if all representations are true
+GIVEN reps IS A PartyRepresentations
+GIVETH A BOOLEAN
+`all representations satisfied` MEANS
+    (reps's authorityRep's status) EQUALS RepresentationTrue
+    AND (reps's authorizationRep's status) EQUALS RepresentationTrue
+    AND (reps's enforceabilityRep's status) EQUALS RepresentationTrue
+    AND (reps's noDefaultRep's status) EQUALS RepresentationTrue
+    AND (reps's principalRep's status) EQUALS RepresentationTrue
+    AND `all additional reps true` (reps's additionalReps)
+
+-- Helper: check all additional representations
+GIVEN reps IS A LIST OF Representation
+GIVETH A BOOLEAN
+`all additional reps true` MEANS
+    CONSIDER reps
+    WHEN EMPTY THEN TRUE
+    WHEN head FOLLOWED BY tail THEN
+        IF (head's status) EQUALS RepresentationTrue
+        THEN `all additional reps true` tail
+        ELSE FALSE
+
+-- =============================================================================
+§§ `4.2 Covenants`
+-- =============================================================================
+
+-- "Each Party covenants to the other Party that..."
+
+DECLARE CovenantType IS ONE OF
+    -- (i) Maintain authorizations
+    MaintainAuthorizations
+    -- (ii) Notify of Event of Default
+    NotifyEventOfDefault
+    -- (iii) Additional covenants from Part XVI
+    AdditionalCovenant HAS description IS A STRING
+
+DECLARE CovenantStatus IS ONE OF
+    CovenantCompliant
+    CovenantBreached
+    CovenantPending
+
+DECLARE Covenant HAS
+    party        IS A Party
+    covenantType IS A CovenantType
+    status       IS A CovenantStatus
+    breachDate   IS A MAYBE DATE
+
+-- §4.2(i): "it will at all times obtain and comply with the terms of and do
+-- all that is necessary to maintain in full force and effect all authorizations,
+-- approvals, licenses and consents required to enable it lawfully to perform
+-- its obligations under the Agreement"
+
+DECLARE Authorization HAS
+    authorizationType IS A STRING
+    issuingAuthority  IS A STRING
+    issueDate         IS A DATE
+    expiryDate        IS A MAYBE DATE
+    isInForce         IS A BOOLEAN
+
+-- Check if all required authorizations are maintained
+GIVEN party IS A Party
+      requiredAuths IS A LIST OF STRING
+      currentAuths IS A LIST OF Authorization
+GIVETH A Covenant
+`authorization covenant status` MEANS
+    Covenant WITH
+        party IS party
+        covenantType IS MaintainAuthorizations
+        status IS theStatus
+        breachDate IS NOTHING
+    WHERE
+        theStatus MEANS
+            IF `all authorizations in force` requiredAuths currentAuths
+            THEN CovenantCompliant
+            ELSE CovenantBreached
+
+-- Helper: check if all required authorizations are in force
+GIVEN required IS A LIST OF STRING
+      current IS A LIST OF Authorization
+GIVETH A BOOLEAN
+`all authorizations in force` MEANS
+    CONSIDER required
+    WHEN EMPTY THEN TRUE
+    WHEN head FOLLOWED BY tail THEN
+        IF `has valid authorization` head current
+        THEN `all authorizations in force` tail current
+        ELSE FALSE
+
+-- Helper: check if a specific authorization type is valid
+GIVEN authType IS A STRING
+      auths IS A LIST OF Authorization
+GIVETH A BOOLEAN
+`has valid authorization` MEANS
+    CONSIDER auths
+    WHEN EMPTY THEN FALSE
+    WHEN head FOLLOWED BY tail THEN
+        IF (head's authorizationType) EQUALS authType AND (head's isInForce)
+        THEN TRUE
+        ELSE `has valid authorization` authType tail
+
+-- §4.2(ii): "it will promptly notify the other Party of the occurrence of any
+-- Event of Default with respect to itself or any Credit Support Provider"
+
+DECLARE DefaultNotification HAS
+    notifyingParty   IS A Party
+    receivingParty   IS A Party
+    eventDescription IS A STRING
+    eventDate        IS A DATE
+    notificationDate IS A DATE
+    relatedToCSP     IS A BOOLEAN  -- Credit Support Provider related
+
+-- Check if notification was prompt (within 1 Business Day)
+GIVEN notification IS A DefaultNotification
+GIVETH A BOOLEAN
+`notification was prompt` MEANS
+    daysDiff LESS THAN 2
+    WHERE
+        eventSerial MEANS DATE_SERIAL (notification's eventDate)
+        notifySerial MEANS DATE_SERIAL (notification's notificationDate)
+        daysDiff MEANS notifySerial MINUS eventSerial
+
+-- Check notification covenant compliance
+GIVEN party IS A Party
+      eventOccurred IS A BOOLEAN
+      notificationSent IS A BOOLEAN
+      wasPrompt IS A BOOLEAN
+GIVETH A Covenant
+`notification covenant status` MEANS
+    Covenant WITH
+        party IS party
+        covenantType IS NotifyEventOfDefault
+        status IS theStatus
+        breachDate IS NOTHING
+    WHERE
+        theStatus MEANS
+            IF NOT eventOccurred
+            THEN CovenantCompliant
+            ELSE IF notificationSent AND wasPrompt
+                 THEN CovenantCompliant
+                 ELSE CovenantBreached
+
+-- §4.2(iii): Additional covenants from Part XVI of Schedule
+GIVEN party IS A Party
+      description IS A STRING
+      isCompliant IS A BOOLEAN
+GIVETH A Covenant
+`additional covenant status` MEANS
+    Covenant WITH
+        party IS party
+        covenantType IS (AdditionalCovenant WITH description IS description)
+        status IS theStatus
+        breachDate IS NOTHING
+    WHERE
+        theStatus MEANS
+            IF isCompliant
+            THEN CovenantCompliant
+            ELSE CovenantBreached
+
+-- =============================================================================
+§§ `Combined Covenant Check`
+-- =============================================================================
+
+DECLARE PartyCovenantsStatus HAS
+    party                    IS A Party
+    authorizationCovenant    IS A Covenant
+    notificationCovenant     IS A Covenant
+    additionalCovenants      IS A LIST OF Covenant
+    allCovenantsCompliant    IS A BOOLEAN
+
+-- Check if all covenants are compliant
+GIVEN covenants IS A PartyCovenantsStatus
+GIVETH A BOOLEAN
+`all covenants compliant` MEANS
+    (covenants's authorizationCovenant's status) EQUALS CovenantCompliant
+    AND (covenants's notificationCovenant's status) EQUALS CovenantCompliant
+    AND `all additional covenants compliant` (covenants's additionalCovenants)
+
+-- Helper: check all additional covenants
+GIVEN covs IS A LIST OF Covenant
+GIVETH A BOOLEAN
+`all additional covenants compliant` MEANS
+    CONSIDER covs
+    WHEN EMPTY THEN TRUE
+    WHEN head FOLLOWED BY tail THEN
+        IF (head's status) EQUALS CovenantCompliant
+        THEN `all additional covenants compliant` tail
+        ELSE FALSE
+
+-- =============================================================================
+§§ `Breach Consequences`
+-- =============================================================================
+
+-- Representation breach can trigger Event of Default under clause (viii)
+-- Covenant breach can trigger Event of Default under clause (i)(B)
+
+DECLARE RepWarrantyCoverantBreach HAS
+    party             IS A Party
+    isRepresentationBreach IS A BOOLEAN
+    isCovenantBreach  IS A BOOLEAN
+    breachDescription IS A STRING
+    breachDate        IS A DATE
+    noticeGiven       IS A BOOLEAN
+    noticeDate        IS A MAYBE DATE
+    gracePeriodDays   IS A NUMBER
+    isEventOfDefault  IS A BOOLEAN
+
+-- §4.1 + Event of Default (viii): False representation becomes Event of Default
+-- after 1 Business Day notice
+GIVEN party IS A Party
+      representationFalse IS A BOOLEAN
+      noticeGiven IS A BOOLEAN
+      businessDayElapsed IS A BOOLEAN
+GIVETH A BOOLEAN
+`representation breach is event of default` MEANS
+    representationFalse AND noticeGiven AND businessDayElapsed
+
+-- §4.2 + Event of Default (i)(B): Covenant breach becomes Event of Default
+-- after 30 days notice
+GIVEN party IS A Party
+      covenantBreached IS A BOOLEAN
+      noticeGiven IS A BOOLEAN
+      daysSinceNotice IS A NUMBER
+GIVETH A BOOLEAN
+`covenant breach is event of default` MEANS
+    covenantBreached AND noticeGiven AND daysSinceNotice GREATER THAN 30
+
+-- =============================================================================
+§§ `Test Data`
+-- =============================================================================
+
+-- Sample party
+`Sample Party A` MEANS Party WITH
+    name IS "Alpha Bank"
+    jurisdiction IS "New York"
+    designatedOffices IS EMPTY
+    baseCurrency IS USD
+
+-- Sample authorization
+`Sample Banking License` MEANS Authorization WITH
+    authorizationType IS "Banking License"
+    issuingAuthority IS "Federal Reserve"
+    issueDate IS DATE_FROM_DMY 1 1 2020
+    expiryDate IS NOTHING
+    isInForce IS TRUE
+
+-- =============================================================================
+§§ `Test Evaluations`
+-- =============================================================================
+
+-- Test: Authority representation
+#EVAL `authority representation` `Sample Party A` (DATE_FROM_DMY 1 1 2025)
+
+-- Test: No potential defaults
+#EVAL `has potential default` EMPTY
+
+-- Test: Valid authorization check
+#EVAL `has valid authorization` "Banking License" (`Sample Banking License` FOLLOWED BY EMPTY)
+
+-- Test: Prompt notification (same day)
+#EVAL `notification was prompt` (DefaultNotification WITH
+    notifyingParty IS `Sample Party A`
+    receivingParty IS `Sample Party A`
+    eventDescription IS "Payment default"
+    eventDate IS DATE_FROM_DMY 15 1 2025
+    notificationDate IS DATE_FROM_DMY 15 1 2025
+    relatedToCSP IS FALSE)
+
+-- Test: Representation breach becomes Event of Default
+#EVAL `representation breach is event of default` `Sample Party A` TRUE TRUE TRUE
+#EVAL `representation breach is event of default` `Sample Party A` TRUE TRUE FALSE
+#EVAL `representation breach is event of default` `Sample Party A` FALSE TRUE TRUE
+
+-- Test: Covenant breach becomes Event of Default (31 days)
+#EVAL `covenant breach is event of default` `Sample Party A` TRUE TRUE 31
+#EVAL `covenant breach is event of default` `Sample Party A` TRUE TRUE 30
+#EVAL `covenant breach is event of default` `Sample Party A` TRUE FALSE 31
+
+-- =============================================================================
+-- End of IFEMA Section 4
+-- =============================================================================
