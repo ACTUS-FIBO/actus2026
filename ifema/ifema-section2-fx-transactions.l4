@@ -1,0 +1,413 @@
+-- =============================================================================
+-- IFEMA 1997 - Section 2: FX Transactions
+-- International Foreign Exchange Master Agreement
+-- =============================================================================
+-- This L4 formalization encodes Section 2 of IFEMA, which governs:
+-- 2.1 Scope of the Agreement
+-- 2.2 Single Agreement
+-- 2.3 Confirmations
+-- 2.4 Inconsistencies
+-- =============================================================================
+
+§ `IFEMA Section 2 - FX Transactions`
+
+-- =============================================================================
+§§ `2.1 Scope of the Agreement`
+-- =============================================================================
+
+-- "The Parties (through their respective Designated Offices) may enter into
+-- FX Transactions, for such quantities of such Currencies, as may be agreed
+-- subject to the terms of the Agreement; provided that neither Party shall
+-- be required to enter into any FX Transaction with the other Party."
+
+-- Types from Section 1 (referenced)
+DECLARE Currency IS ONE OF
+    USD, EUR, GBP, JPY, CHF, CAD, AUD
+    Other HAS currencyCode IS A STRING
+
+DECLARE DesignatedOffice HAS
+    officeName IS A STRING
+    location   IS A STRING
+
+DECLARE Party HAS
+    name              IS A STRING
+    jurisdiction      IS A STRING
+    designatedOffices IS A LIST OF DesignatedOffice
+    baseCurrency      IS A Currency
+
+DECLARE ValueDate HAS
+    date              IS A DATE
+    isSplitSettlement IS A BOOLEAN
+    firstLegDate      IS A MAYBE DATE
+    secondLegDate     IS A MAYBE DATE
+
+DECLARE FXTransaction HAS
+    transactionId      IS A STRING
+    tradeDate          IS A DATE
+    valueDate          IS A ValueDate
+    buyerParty         IS A Party
+    sellerParty        IS A Party
+    boughtCurrency     IS A Currency
+    boughtAmount       IS A NUMBER
+    soldCurrency       IS A Currency
+    soldAmount         IS A NUMBER
+    isCashSettled      IS A BOOLEAN
+    settlementCurrency IS A MAYBE Currency
+    buyerOffice        IS A DesignatedOffice
+    sellerOffice       IS A DesignatedOffice
+
+-- Agreement effective date
+DECLARE AgreementContext HAS
+    agreementEffectiveDate IS A DATE
+    partyA                 IS A Party
+    partyB                 IS A Party
+    existingTransactions   IS A LIST OF FXTransaction
+
+-- Check if an office belongs to a party
+GIVEN office IS A DesignatedOffice
+      party IS A Party
+GIVETH A BOOLEAN
+`office belongs to` MEANS
+    `check offices` (party's designatedOffices)
+    WHERE
+        `check offices` offices MEANS
+            CONSIDER offices
+            WHEN EMPTY THEN FALSE
+            WHEN head FOLLOWED BY tail THEN
+                IF (head's officeName) EQUALS (office's officeName)
+                   AND (head's location) EQUALS (office's location)
+                THEN TRUE
+                ELSE `check offices` tail
+
+-- §2.1: Check if a transaction is through designated offices
+GIVEN txn IS A FXTransaction
+      ctx IS A AgreementContext
+GIVETH A BOOLEAN
+`transaction through designated offices` MEANS
+    `office belongs to` (txn's buyerOffice) (txn's buyerParty)
+    AND `office belongs to` (txn's sellerOffice) (txn's sellerParty)
+
+-- §2.1: Check if transaction involves agreement parties
+GIVEN txn IS A FXTransaction
+      ctx IS A AgreementContext
+GIVETH A BOOLEAN
+`transaction between agreement parties` MEANS
+    (   txn's buyerParty's name EQUALS ctx's partyA's name
+        AND txn's sellerParty's name EQUALS ctx's partyB's name)
+    OR
+    (   txn's buyerParty's name EQUALS ctx's partyB's name
+        AND txn's sellerParty's name EQUALS ctx's partyA's name)
+
+-- §2.1: "Unless otherwise agreed in writing by the Parties, each FX Transaction
+-- entered into between Designated Offices of the Parties on or after the
+-- Effective Date shall be governed by the Agreement."
+GIVEN txn IS A FXTransaction
+      ctx IS A AgreementContext
+      writtenExclusion IS A BOOLEAN
+GIVETH A BOOLEAN
+`transaction governed by agreement` MEANS
+    NOT writtenExclusion
+    AND `transaction between agreement parties` txn ctx
+    AND `transaction through designated offices` txn ctx
+    AND (DATE_SERIAL (txn's tradeDate)) AT LEAST (DATE_SERIAL (ctx's agreementEffectiveDate))
+
+-- §2.1: "Each FX Transaction between any two Designated Offices of the Parties
+-- outstanding on the Effective Date which is identified in Part I of the
+-- Schedule shall also be governed by the Agreement."
+GIVEN txn IS A FXTransaction
+      ctx IS A AgreementContext
+GIVETH A BOOLEAN
+`existing transaction governed` MEANS
+    `transaction between agreement parties` txn ctx
+    AND `is in existing transactions` txn (ctx's existingTransactions)
+    WHERE
+        `is in existing transactions` t txns MEANS
+            CONSIDER txns
+            WHEN EMPTY THEN FALSE
+            WHEN head FOLLOWED BY tail THEN
+                IF head's transactionId EQUALS t's transactionId
+                THEN TRUE
+                ELSE `is in existing transactions` t tail
+
+-- =============================================================================
+§§ `2.2 Single Agreement`
+-- =============================================================================
+
+-- "This Master Agreement, the terms agreed between the Parties with respect to
+-- each FX Transaction (and, to the extent recorded in a Confirmation, each
+-- such Confirmation), and all amendments to any of such items shall together
+-- form the agreement between the Parties (the "Agreement") and shall together
+-- constitute a single agreement between the Parties."
+
+-- Document types in the Agreement hierarchy
+DECLARE DocumentType IS ONE OF
+    MasterAgreementDoc
+    ScheduleDoc
+    ConfirmationDoc HAS transactionId IS A STRING
+    AmendmentDoc HAS amendmentId IS A STRING
+
+-- The Agreement is composed of multiple documents
+DECLARE AgreementDocument HAS
+    documentId   IS A STRING
+    documentType IS A DocumentType
+    effectiveDate IS A DATE
+    supersededBy IS A MAYBE STRING
+
+-- Check if a document is part of the Agreement
+GIVEN doc IS A AgreementDocument
+GIVETH A BOOLEAN
+`is active document` MEANS
+    CONSIDER doc's supersededBy
+    WHEN NOTHING THEN TRUE
+    WHEN JUST superseder THEN FALSE
+
+-- =============================================================================
+§§ `2.3 Confirmations`
+-- =============================================================================
+
+-- "FX Transactions shall be promptly confirmed by the Parties by Confirmations
+-- exchanged by mail, telex, facsimile or other electronic means from which it
+-- is possible to produce a hard copy."
+
+DECLARE ConfirmationMethod IS ONE OF
+    Mail
+    Telex
+    Facsimile
+    ElectronicWithHardCopy HAS method IS A STRING
+
+DECLARE Confirmation HAS
+    confirmationId    IS A STRING
+    transaction       IS A FXTransaction
+    issuingParty      IS A Party
+    receivingParty    IS A Party
+    issueDate         IS A DATE
+    method            IS A ConfirmationMethod
+    isAcknowledged    IS A BOOLEAN
+    acknowledgementDate IS A MAYBE DATE
+
+-- §2.3: "The failure by a Party to issue a Confirmation shall not prejudice
+-- or invalidate the terms of any FX Transaction."
+-- This means a transaction is valid even without confirmation
+GIVEN txn IS A FXTransaction
+      hasConfirmation IS A BOOLEAN
+GIVETH A BOOLEAN
+`transaction validity affected by confirmation` MEANS
+    FALSE  -- Confirmation status does not affect validity
+
+-- Check if confirmation is valid (uses acceptable method)
+GIVEN conf IS A Confirmation
+GIVETH A BOOLEAN
+`confirmation uses valid method` MEANS
+    TRUE  -- All defined methods produce hard copy
+
+-- =============================================================================
+§§ `2.4 Inconsistencies`
+-- =============================================================================
+
+-- "In the event of any inconsistency between the provisions of the Schedule
+-- and the other provisions of the Agreement, the Schedule will prevail."
+
+-- "In the event of any inconsistency between the terms of a Confirmation and
+-- the other provisions of the Agreement, the other provisions of the Agreement
+-- shall prevail, and the Confirmation shall not modify the other terms of
+-- the Agreement."
+
+-- Priority levels for document types (higher = more authority)
+DECLARE DocumentPriority IS ONE OF
+    LowestPriority      -- Confirmation
+    StandardPriority    -- Master Agreement terms
+    HighestPriority     -- Schedule
+
+GIVEN docType IS A DocumentType
+GIVETH A DocumentPriority
+`priority of` MEANS
+    CONSIDER docType
+    WHEN MasterAgreementDoc THEN StandardPriority
+    WHEN ScheduleDoc THEN HighestPriority
+    WHEN ConfirmationDoc id THEN LowestPriority
+    WHEN AmendmentDoc id THEN StandardPriority
+
+-- §2.4: Determine which document prevails in case of conflict
+GIVEN doc1Type IS A DocumentType
+      doc2Type IS A DocumentType
+GIVETH A DocumentType
+`prevailing document type` MEANS
+    CONSIDER `priority of` doc1Type
+    WHEN HighestPriority THEN doc1Type
+    WHEN StandardPriority THEN
+        CONSIDER `priority of` doc2Type
+        WHEN HighestPriority THEN doc2Type
+        OTHERWISE doc1Type
+    WHEN LowestPriority THEN doc2Type
+
+-- Conflict resolution result
+DECLARE ConflictResolution HAS
+    conflictDescription IS A STRING
+    prevailingSource    IS A DocumentType
+    overriddenSource    IS A DocumentType
+
+-- §2.4: Resolve a conflict between Schedule and other provisions
+GIVEN conflictDesc IS A STRING
+      scheduleProvision IS A STRING
+      otherProvision IS A STRING
+GIVETH A ConflictResolution
+`resolve schedule conflict` MEANS
+    ConflictResolution WITH
+        conflictDescription IS conflictDesc
+        prevailingSource IS ScheduleDoc
+        overriddenSource IS MasterAgreementDoc
+
+-- §2.4: Resolve a conflict between Confirmation and Agreement
+GIVEN conflictDesc IS A STRING
+      confirmationTerm IS A STRING
+      agreementTerm IS A STRING
+      txnId IS A STRING
+GIVETH A ConflictResolution
+`resolve confirmation conflict` MEANS
+    ConflictResolution WITH
+        conflictDescription IS conflictDesc
+        prevailingSource IS MasterAgreementDoc
+        overriddenSource IS (ConfirmationDoc WITH transactionId IS txnId)
+
+-- =============================================================================
+§§ `2.1/2.2 Combined: Single Agreement Reliance`
+-- =============================================================================
+
+-- "The Parties acknowledge that all FX Transactions are entered into in
+-- reliance upon such fact [single agreement], it being understood that the
+-- Parties would not otherwise enter into any FX Transaction."
+
+-- This is the "single agreement" concept - critical for close-out netting
+DECLARE SingleAgreementPrinciple HAS
+    allTransactionsLinked IS A BOOLEAN
+    mutualReliance        IS A BOOLEAN
+
+-- The single agreement principle is always true under IFEMA
+`IFEMA Single Agreement Principle` MEANS
+    SingleAgreementPrinciple WITH
+        allTransactionsLinked IS TRUE
+        mutualReliance IS TRUE
+
+-- Check if a set of transactions forms a single agreement
+GIVEN transactions IS A LIST OF FXTransaction
+      ctx IS A AgreementContext
+GIVETH A BOOLEAN
+`all transactions under single agreement` MEANS
+    `check all governed` transactions
+    WHERE
+        `check all governed` txns MEANS
+            CONSIDER txns
+            WHEN EMPTY THEN TRUE
+            WHEN head FOLLOWED BY tail THEN
+                IF `transaction governed by agreement` head ctx FALSE
+                THEN `check all governed` tail
+                ELSE FALSE
+
+-- =============================================================================
+§§ `Test Data`
+-- =============================================================================
+
+-- Sample offices
+`NY Office` MEANS DesignatedOffice WITH
+    officeName IS "New York Trading"
+    location IS "New York, NY"
+
+`London Office` MEANS DesignatedOffice WITH
+    officeName IS "London Trading"
+    location IS "London, UK"
+
+-- Sample parties
+`Test Bank A` MEANS Party WITH
+    name IS "Alpha Bank"
+    jurisdiction IS "New York"
+    designatedOffices IS `NY Office` FOLLOWED BY EMPTY
+    baseCurrency IS USD
+
+`Test Bank B` MEANS Party WITH
+    name IS "Beta Bank"
+    jurisdiction IS "United Kingdom"
+    designatedOffices IS `London Office` FOLLOWED BY EMPTY
+    baseCurrency IS GBP
+
+-- Sample agreement context
+`Test Agreement Context` MEANS AgreementContext WITH
+    agreementEffectiveDate IS DATE_FROM_DMY 1 1 2025
+    partyA IS `Test Bank A`
+    partyB IS `Test Bank B`
+    existingTransactions IS EMPTY
+
+-- Sample FX Transaction
+`Test FX Transaction` MEANS FXTransaction WITH
+    transactionId IS "FX-2025-001"
+    tradeDate IS DATE_FROM_DMY 15 1 2025
+    valueDate IS (ValueDate WITH
+        date IS DATE_FROM_DMY 17 1 2025
+        isSplitSettlement IS FALSE
+        firstLegDate IS NOTHING
+        secondLegDate IS NOTHING)
+    buyerParty IS `Test Bank A`
+    sellerParty IS `Test Bank B`
+    boughtCurrency IS EUR
+    boughtAmount IS 1000000
+    soldCurrency IS USD
+    soldAmount IS 1100000
+    isCashSettled IS FALSE
+    settlementCurrency IS NOTHING
+    buyerOffice IS `NY Office`
+    sellerOffice IS `London Office`
+
+-- Pre-effective date transaction (should not be governed unless in Schedule Part I)
+`Pre-Effective Transaction` MEANS FXTransaction WITH
+    transactionId IS "FX-2024-050"
+    tradeDate IS DATE_FROM_DMY 15 12 2024
+    valueDate IS (ValueDate WITH
+        date IS DATE_FROM_DMY 17 12 2024
+        isSplitSettlement IS FALSE
+        firstLegDate IS NOTHING
+        secondLegDate IS NOTHING)
+    buyerParty IS `Test Bank A`
+    sellerParty IS `Test Bank B`
+    boughtCurrency IS GBP
+    boughtAmount IS 500000
+    soldCurrency IS USD
+    soldAmount IS 650000
+    isCashSettled IS FALSE
+    settlementCurrency IS NOTHING
+    buyerOffice IS `NY Office`
+    sellerOffice IS `London Office`
+
+-- =============================================================================
+§§ `Test Evaluations`
+-- =============================================================================
+
+-- Test office belongs to party
+#EVAL `office belongs to` `NY Office` `Test Bank A`
+#EVAL `office belongs to` `London Office` `Test Bank A`
+
+-- Test transaction between parties
+#EVAL `transaction between agreement parties` `Test FX Transaction` `Test Agreement Context`
+
+-- Test transaction through designated offices
+#EVAL `transaction through designated offices` `Test FX Transaction` `Test Agreement Context`
+
+-- Test transaction governed by agreement (post-effective date)
+#EVAL `transaction governed by agreement` `Test FX Transaction` `Test Agreement Context` FALSE
+
+-- Test pre-effective transaction (should not be governed)
+#EVAL `transaction governed by agreement` `Pre-Effective Transaction` `Test Agreement Context` FALSE
+
+-- Test document priorities
+#EVAL `priority of` ScheduleDoc
+#EVAL `priority of` MasterAgreementDoc
+#EVAL `priority of` (ConfirmationDoc WITH transactionId IS "FX-001")
+
+-- Test conflict resolution
+#EVAL `prevailing document type` ScheduleDoc MasterAgreementDoc
+#EVAL `prevailing document type` (ConfirmationDoc WITH transactionId IS "FX-001") MasterAgreementDoc
+
+-- Test single agreement principle
+#EVAL `IFEMA Single Agreement Principle`
+
+-- =============================================================================
+-- End of IFEMA Section 2
+-- =============================================================================
