@@ -1,0 +1,539 @@
+-- =============================================================================
+-- IFEMA 1997 - Section 8: Miscellaneous
+-- International Foreign Exchange Master Agreement
+-- =============================================================================
+-- This L4 formalization encodes the miscellaneous provisions from IFEMA
+-- Section 8, covering administrative and operational matters.
+-- =============================================================================
+
+§ `IFEMA Section 8 Miscellaneous`
+
+-- =============================================================================
+§§ `8.1 Currency Indemnity`
+-- =============================================================================
+
+-- "The receipt or recovery by either Party of any amount in respect of an
+-- obligation of the other Party in a Currency other than that in which such
+-- amount was due... shall discharge such obligation only to the extent that...
+-- the first Party shall be able... to purchase the Currency in which such
+-- amount was due"
+
+DECLARE CurrencyRecovery HAS
+    recoveringParty       IS A Party
+    obligorParty          IS A Party
+    originalCurrency      IS A Currency
+    originalAmount        IS A NUMBER
+    receivedCurrency      IS A Currency
+    receivedAmount        IS A NUMBER
+    purchasableAmount     IS A NUMBER  -- Amount of original currency purchasable
+    shortfall             IS A NUMBER  -- Indemnity owed if purchasable < original
+    conversionCosts       IS A NUMBER
+
+-- §8.1: Calculate shortfall requiring indemnification
+GIVEN recovery IS A CurrencyRecovery
+GIVETH A NUMBER
+`currency indemnity amount` MEANS
+    IF (recovery's purchasableAmount) LESS THAN (recovery's originalAmount)
+    THEN ((recovery's originalAmount) MINUS (recovery's purchasableAmount))
+         PLUS (recovery's conversionCosts)
+    ELSE recovery's conversionCosts  -- Still owe conversion costs
+
+-- Check if currency conversion was required
+GIVEN recovery IS A CurrencyRecovery
+GIVETH A BOOLEAN
+`conversion was required` MEANS
+    NOT (`currencies match` (recovery's originalCurrency) (recovery's receivedCurrency))
+
+-- Helper: check if currencies match
+GIVEN c1 IS A Currency
+      c2 IS A Currency
+GIVETH A BOOLEAN
+`currencies match` MEANS
+    CONSIDER c1
+    WHEN USD THEN
+        CONSIDER c2
+        WHEN USD THEN TRUE
+        OTHERWISE FALSE
+    WHEN EUR THEN
+        CONSIDER c2
+        WHEN EUR THEN TRUE
+        OTHERWISE FALSE
+    WHEN GBP THEN
+        CONSIDER c2
+        WHEN GBP THEN TRUE
+        OTHERWISE FALSE
+    OTHERWISE FALSE
+
+-- =============================================================================
+§§ `8.2 Assignment`
+-- =============================================================================
+
+-- "Neither Party may assign, transfer or charge or purport to assign, transfer
+-- or charge its rights or obligations under the Agreement to a third party
+-- without the prior written consent of the other Party"
+
+DECLARE AssignmentType IS ONE OF
+    RightsAssignment
+    ObligationsTransfer
+    Charge  -- Security interest
+
+DECLARE AssignmentRequest HAS
+    assigningParty    IS A Party
+    assignee          IS A STRING  -- Third party name
+    assignmentType    IS A AssignmentType
+    requestDate       IS A DATE
+    consentObtained   IS A BOOLEAN
+    consentDate       IS A MAYBE DATE
+
+-- §8.2: "any purported assignment, transfer or charge in violation of this
+-- Section 8.2 shall be void"
+GIVEN request IS A AssignmentRequest
+GIVETH A BOOLEAN
+`assignment is valid` MEANS
+    request's consentObtained
+
+GIVEN request IS A AssignmentRequest
+GIVETH A BOOLEAN
+`assignment is void` MEANS
+    NOT (request's consentObtained)
+
+-- =============================================================================
+§§ `8.3 Telephonic Recording`
+-- =============================================================================
+
+-- "The Parties agree that each may electronically record all telephonic
+-- conversations between them and that any such recordings may be submitted
+-- in evidence"
+
+DECLARE RecordingConsent HAS
+    partyA            IS A Party
+    partyB            IS A Party
+    consentDate       IS A DATE
+    mutualConsentGiven IS A BOOLEAN
+
+-- Recordings are admissible if mutual consent exists
+GIVEN consent IS A RecordingConsent
+GIVETH A BOOLEAN
+`recordings admissible` MEANS
+    consent's mutualConsentGiven
+
+-- =============================================================================
+§§ `8.4 Notices`
+-- =============================================================================
+
+-- "all notices, instructions and other communications to be given to a Party
+-- under the Agreement shall be given to the address, telex, facsimile or
+-- telephone number... specified by such Party in Part III of the Schedule"
+
+DECLARE NoticeMethod IS ONE OF
+    Mail
+    Telex HAS answerbackConfirmed IS A BOOLEAN
+    Facsimile HAS confirmationRequested IS A BOOLEAN, confirmationReceived IS A BOOLEAN
+    Telephone
+    OtherElectronic HAS methodDescription IS A STRING
+
+DECLARE NoticeDetails HAS
+    party             IS A Party
+    address           IS A STRING
+    telexNumber       IS A MAYBE STRING
+    faxNumber         IS A MAYBE STRING
+    telephoneNumber   IS A MAYBE STRING
+    contactPerson     IS A STRING
+    department        IS A STRING
+
+DECLARE Notice HAS
+    sendingParty      IS A Party
+    receivingParty    IS A Party
+    noticeContent     IS A STRING
+    method            IS A NoticeMethod
+    sentDate          IS A DATE
+    receivedDate      IS A MAYBE DATE
+
+-- §8.4: "any notice... shall be effective upon receipt"
+GIVEN notice IS A Notice
+GIVETH A BOOLEAN
+`notice is effective` MEANS
+    CONSIDER notice's receivedDate
+    WHEN NOTHING THEN FALSE
+    WHEN JUST date THEN TRUE
+
+-- Check if notice method is valid (produces hard copy for telex)
+GIVEN method IS A NoticeMethod
+GIVETH A BOOLEAN
+`notice method valid` MEANS
+    CONSIDER method
+    WHEN Mail THEN TRUE
+    WHEN Telex confirmed THEN confirmed
+    WHEN Facsimile requested received THEN
+        IF requested THEN received ELSE TRUE
+    WHEN Telephone THEN TRUE
+    WHEN OtherElectronic desc THEN TRUE
+
+-- =============================================================================
+§§ `8.5 Termination`
+-- =============================================================================
+
+-- "Each of the Parties may terminate the Agreement at any time by seven (7)
+-- days' prior written notice"
+
+DECLARE TerminationNotice HAS
+    terminatingParty  IS A Party
+    receivingParty    IS A Party
+    noticeDate        IS A DATE
+    proposedEffectiveDate IS A DATE
+    actualEffectiveDate IS A DATE  -- End of 7th day
+
+-- Calculate termination effective date
+GIVEN notice IS A TerminationNotice
+GIVETH A DATE
+`termination effective date` MEANS
+    DATE_FROM_SERIAL ((DATE_SERIAL (notice's noticeDate)) PLUS 7)
+
+-- Check if termination notice is valid (7 days prior)
+GIVEN notice IS A TerminationNotice
+GIVETH A BOOLEAN
+`termination notice valid` MEANS
+    daysBetween AT LEAST 7
+    WHERE
+        noticeSerial MEANS DATE_SERIAL (notice's noticeDate)
+        effectiveSerial MEANS DATE_SERIAL (notice's proposedEffectiveDate)
+        daysBetween MEANS effectiveSerial MINUS noticeSerial
+
+-- §8.5: "any such termination shall not affect any outstanding Currency
+-- Obligations, and the provisions of the Agreement shall continue to apply
+-- until all the obligations... have been fully performed"
+DECLARE TerminationEffect HAS
+    terminationDate           IS A DATE
+    outstandingObligations    IS A LIST OF CurrencyObligation
+    agreementContinuesForObls IS A BOOLEAN
+
+GIVEN effect IS A TerminationEffect
+GIVETH A BOOLEAN
+`agreement continues post termination` MEANS
+    NOT (`obligations list empty` (effect's outstandingObligations))
+
+-- Helper: check if obligations list is empty
+GIVEN obls IS A LIST OF CurrencyObligation
+GIVETH A BOOLEAN
+`obligations list empty` MEANS
+    CONSIDER obls
+    WHEN EMPTY THEN TRUE
+    OTHERWISE FALSE
+
+-- =============================================================================
+§§ `8.6 Severability`
+-- =============================================================================
+
+-- "In the event any one or more of the provisions contained in the Agreement
+-- should be held invalid, illegal or unenforceable... the validity, legality
+-- and enforceability of the remaining provisions... shall not in any way be
+-- affected"
+
+DECLARE ProvisionStatus IS ONE OF
+    Valid
+    Invalid
+    Illegal
+    Unenforceable
+
+DECLARE SeverabilityAnalysis HAS
+    provision         IS A STRING
+    jurisdiction      IS A STRING
+    status            IS A ProvisionStatus
+    remainderAffected IS A BOOLEAN  -- Always FALSE under 8.6
+
+-- §8.6: Remaining provisions unaffected
+GIVEN analysis IS A SeverabilityAnalysis
+GIVETH A BOOLEAN
+`remaining provisions valid` MEANS
+    NOT (analysis's remainderAffected)
+
+-- §8.6: "The Parties shall endeavor in good faith negotiations to replace
+-- the invalid, illegal or unenforceable provisions with valid provisions"
+DECLARE ReplacementProvision HAS
+    originalProvision IS A STRING
+    replacementProvision IS A STRING
+    economicEffectSimilar IS A BOOLEAN
+
+-- =============================================================================
+§§ `8.7 No Waiver`
+-- =============================================================================
+
+-- "No indulgence or concession granted by a Party and no omission or delay
+-- on the part of a Party in exercising any right, power or privilege under
+-- the Agreement shall operate as a waiver thereof"
+
+DECLARE WaiverAnalysis HAS
+    party             IS A Party
+    rightNotExercised IS A STRING
+    indulgenceGranted IS A BOOLEAN
+    delayOccurred     IS A BOOLEAN
+    waiverOccurred    IS A BOOLEAN  -- Always FALSE under 8.7
+
+-- §8.7: No waiver by omission or delay
+GIVEN analysis IS A WaiverAnalysis
+GIVETH A BOOLEAN
+`right waived` MEANS
+    FALSE  -- Per 8.7, delay/omission never waives rights
+
+-- =============================================================================
+§§ `8.8 Master Agreement`
+-- =============================================================================
+
+-- "Where one of the Parties to the Agreement is domiciled in the United States,
+-- the Parties intend that the Agreement shall be a master agreement, as
+-- referred to in 11 U.S.C. Section 101(53B)(C) and 12 U.S.C. Section
+-- 1821(e)(8)(D)(vii)"
+
+DECLARE MasterAgreementStatus HAS
+    partyADomicile    IS A STRING
+    partyBDomicile    IS A STRING
+    isUSMasterAgreement IS A BOOLEAN
+
+-- Check if US master agreement provisions apply
+GIVEN status IS A MasterAgreementStatus
+GIVETH A BOOLEAN
+`us master agreement applies` MEANS
+    (status's partyADomicile) EQUALS "United States"
+    OR (status's partyBDomicile) EQUALS "United States"
+
+-- =============================================================================
+§§ `8.9 Time of Essence`
+-- =============================================================================
+
+-- "Time shall be of the essence in the Agreement"
+-- This means deadlines are strict and delays are material breaches
+
+DECLARE TimeOfEssenceImplication HAS
+    deadlineType      IS A STRING
+    deadlineDate      IS A DATE
+    actualDate        IS A DATE
+    isMaterialBreach  IS A BOOLEAN
+
+-- Check if deadline was missed (material breach)
+GIVEN impl IS A TimeOfEssenceImplication
+GIVETH A BOOLEAN
+`deadline missed` MEANS
+    (DATE_SERIAL (impl's actualDate)) GREATER THAN (DATE_SERIAL (impl's deadlineDate))
+
+-- =============================================================================
+§§ `8.11 Payments Generally`
+-- =============================================================================
+
+-- "All payments to be made under the Agreement shall be made in same day
+-- (or immediately available) and freely transferable funds"
+
+DECLARE PaymentType IS ONE OF
+    SameDayFunds
+    ImmediatelyAvailableFunds
+    OtherFunds HAS description IS A STRING
+
+DECLARE PaymentRequirements HAS
+    fundType          IS A PaymentType
+    freelyTransferable IS A BOOLEAN
+    bankSpecified     IS A BOOLEAN
+    accountSpecified  IS A BOOLEAN
+
+-- Check if payment meets requirements
+GIVEN req IS A PaymentRequirements
+GIVETH A BOOLEAN
+`payment meets requirements` MEANS
+    (req's freelyTransferable)
+    AND (req's bankSpecified)
+    AND (req's accountSpecified)
+    AND (`fund type acceptable` (req's fundType))
+
+-- Check if fund type is acceptable
+GIVEN fundType IS A PaymentType
+GIVETH A BOOLEAN
+`fund type acceptable` MEANS
+    CONSIDER fundType
+    WHEN SameDayFunds THEN TRUE
+    WHEN ImmediatelyAvailableFunds THEN TRUE
+    WHEN OtherFunds desc THEN FALSE
+
+-- =============================================================================
+§§ `8.12 Amendments`
+-- =============================================================================
+
+-- "No amendment, modification or waiver of the Agreement will be effective
+-- unless in writing executed by each of the Parties"
+
+DECLARE Amendment HAS
+    amendmentDescription IS A STRING
+    proposedDate      IS A DATE
+    partyAExecuted    IS A BOOLEAN
+    partyBExecuted    IS A BOOLEAN
+    inWriting         IS A BOOLEAN
+
+-- Check if amendment is effective
+GIVEN amendment IS A Amendment
+GIVETH A BOOLEAN
+`amendment effective` MEANS
+    (amendment's inWriting)
+    AND (amendment's partyAExecuted)
+    AND (amendment's partyBExecuted)
+
+-- =============================================================================
+§§ `8.13 Credit Support`
+-- =============================================================================
+
+-- "A Credit Support Document between the Parties may apply to obligations
+-- governed by the Agreement"
+
+-- Credit Support Document relationship to Agreement
+DECLARE CreditSupportRelationship HAS
+    creditSupportDocExists IS A BOOLEAN
+    incorporatedByReference IS A BOOLEAN
+    conflictWithAgreement IS A BOOLEAN
+    agreementPrevails     IS A BOOLEAN  -- Always TRUE except for governing law
+
+-- §8.13: "In the event of any conflict between a Credit Support Document
+-- and the Agreement, the Agreement shall prevail, except for any provision
+-- in such Credit Support Document in respect of governing law"
+GIVEN rel IS A CreditSupportRelationship
+      conflictRegardingGovLaw IS A BOOLEAN
+GIVETH A BOOLEAN
+`agreement prevails in conflict` MEANS
+    IF conflictRegardingGovLaw
+    THEN FALSE  -- Credit Support Document's governing law prevails
+    ELSE TRUE   -- Agreement prevails for everything else
+
+-- =============================================================================
+§§ `8.14 Adequate Assurances`
+-- =============================================================================
+
+-- "If the Parties have so agreed in Part XI of the Schedule, the failure by
+-- a Party to give adequate assurances of its ability to perform any of its
+-- obligations under the Agreement within two (2) Business Days of a written
+-- request... shall be an Event of Default"
+
+DECLARE AdequateAssurancesClause HAS
+    clauseApplies         IS A BOOLEAN  -- From Part XI of Schedule
+    requestMade           IS A BOOLEAN
+    requestDate           IS A DATE
+    requestIsWritten      IS A BOOLEAN
+    requestIsReasonable   IS A BOOLEAN
+    assurancesProvided    IS A BOOLEAN
+    assurancesProvidedDate IS A MAYBE DATE
+    isEventOfDefault      IS A BOOLEAN
+
+-- Check if adequate assurances were timely
+GIVEN clause IS A AdequateAssurancesClause
+GIVETH A BOOLEAN
+`assurances timely` MEANS
+    CONSIDER clause's assurancesProvidedDate
+    WHEN NOTHING THEN FALSE
+    WHEN JUST responseDate THEN
+        daysDiff LESS THAN 3  -- Within 2 Business Days
+        WHERE
+            requestSerial MEANS DATE_SERIAL (clause's requestDate)
+            responseSerial MEANS DATE_SERIAL responseDate
+            daysDiff MEANS responseSerial MINUS requestSerial
+
+-- Determine if Event of Default occurred
+GIVEN clause IS A AdequateAssurancesClause
+GIVETH A BOOLEAN
+`adequate assurances default occurred` MEANS
+    (clause's clauseApplies)
+    AND (clause's requestMade)
+    AND (clause's requestIsWritten)
+    AND (clause's requestIsReasonable)
+    AND NOT (`assurances timely` clause)
+
+-- =============================================================================
+§§ `8.15 Correction of Confirmations`
+-- =============================================================================
+
+-- "Unless either Party objects to the terms contained in any Confirmation...
+-- within three (3) Business Days of receipt of such Confirmation... the terms
+-- of such Confirmation shall be deemed correct and accepted"
+
+DECLARE ConfirmationCorrection HAS
+    originalConfirmation IS A Confirmation
+    receiptDate          IS A DATE
+    objectionMade        IS A BOOLEAN
+    objectionDate        IS A MAYBE DATE
+    correctedConfSent    IS A BOOLEAN
+    correctedConfDate    IS A MAYBE DATE
+    termsDeemed          IS A BOOLEAN  -- Terms deemed correct if no objection
+
+-- Check if objection was timely (within 3 Business Days)
+GIVEN correction IS A ConfirmationCorrection
+GIVETH A BOOLEAN
+`objection timely` MEANS
+    CONSIDER correction's objectionDate
+    WHEN NOTHING THEN FALSE
+    WHEN JUST objDate THEN
+        daysDiff LESS THAN 4  -- Within 3 Business Days
+        WHERE
+            receiptSerial MEANS DATE_SERIAL (correction's receiptDate)
+            objSerial MEANS DATE_SERIAL objDate
+            daysDiff MEANS objSerial MINUS receiptSerial
+
+-- Determine if terms are deemed correct
+GIVEN correction IS A ConfirmationCorrection
+GIVETH A BOOLEAN
+`confirmation terms deemed correct` MEANS
+    NOT (correction's objectionMade)
+    OR NOT (`objection timely` correction)
+
+-- =============================================================================
+§§ `Test Data`
+-- =============================================================================
+
+-- Sample termination notice
+`Sample Termination Notice` MEANS TerminationNotice WITH
+    terminatingParty IS (Party WITH name IS "Alpha" jurisdiction IS "NY" designatedOffices IS EMPTY baseCurrency IS USD)
+    receivingParty IS (Party WITH name IS "Beta" jurisdiction IS "UK" designatedOffices IS EMPTY baseCurrency IS GBP)
+    noticeDate IS DATE_FROM_DMY 1 1 2025
+    proposedEffectiveDate IS DATE_FROM_DMY 10 1 2025
+    actualEffectiveDate IS DATE_FROM_DMY 8 1 2025
+
+-- Sample amendment
+`Sample Amendment` MEANS Amendment WITH
+    amendmentDescription IS "Increase threshold amount"
+    proposedDate IS DATE_FROM_DMY 15 1 2025
+    partyAExecuted IS TRUE
+    partyBExecuted IS TRUE
+    inWriting IS TRUE
+
+-- =============================================================================
+§§ `Test Evaluations`
+-- =============================================================================
+
+-- Test: Termination effective date
+#EVAL `termination effective date` `Sample Termination Notice`
+
+-- Test: Termination notice validity
+#EVAL `termination notice valid` `Sample Termination Notice`
+
+-- Test: Amendment effectiveness
+#EVAL `amendment effective` `Sample Amendment`
+
+-- Test: Fund type acceptability
+#EVAL `fund type acceptable` SameDayFunds
+#EVAL `fund type acceptable` ImmediatelyAvailableFunds
+#EVAL `fund type acceptable` (OtherFunds WITH description IS "Check")
+
+-- Test: US master agreement applicability
+#EVAL `us master agreement applies` (MasterAgreementStatus WITH
+    partyADomicile IS "United States"
+    partyBDomicile IS "United Kingdom"
+    isUSMasterAgreement IS TRUE)
+
+#EVAL `us master agreement applies` (MasterAgreementStatus WITH
+    partyADomicile IS "United Kingdom"
+    partyBDomicile IS "Japan"
+    isUSMasterAgreement IS FALSE)
+
+-- Test: Waiver (always FALSE per 8.7)
+#EVAL `right waived` (WaiverAnalysis WITH
+    party IS (Party WITH name IS "Test" jurisdiction IS "NY" designatedOffices IS EMPTY baseCurrency IS USD)
+    rightNotExercised IS "Close-out right"
+    indulgenceGranted IS TRUE
+    delayOccurred IS TRUE
+    waiverOccurred IS FALSE)
+
+-- =============================================================================
+-- End of IFEMA Section 8
+-- =============================================================================

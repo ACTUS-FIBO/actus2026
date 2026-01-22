@@ -1,0 +1,357 @@
+-- =============================================================================
+-- IFEMA 1997 - Section 6: Force Majeure, Act of State, Illegality and Impossibility
+-- International Foreign Exchange Master Agreement
+-- =============================================================================
+-- This L4 formalization encodes the force majeure and related provisions
+-- from IFEMA Section 6.
+-- =============================================================================
+
+§ `IFEMA Section 6 Force Majeure`
+
+-- =============================================================================
+§§ `6.1 Force Majeure, Act of State, Illegality and Impossibility`
+-- =============================================================================
+
+-- Types of impediments that can affect performance
+DECLARE ImpedimentType IS ONE OF
+    ForceMajeure HAS description IS A STRING
+    ActOfState HAS description IS A STRING
+    Illegality HAS description IS A STRING
+    Impossibility HAS description IS A STRING
+
+-- How the impediment affects the party
+DECLARE ImpedimentEffect IS ONE OF
+    Prevented       -- Cannot perform at all
+    Hindered        -- Performance made difficult
+    Delayed         -- Performance delayed
+
+-- Which aspect of obligation is affected
+DECLARE AffectedAspect IS ONE OF
+    CurrencyDelivery
+    CurrencyReceipt
+    PaymentMaking
+    PaymentReceipt
+
+-- An impediment event
+DECLARE ImpedimentEvent HAS
+    impedimentType    IS A ImpedimentType
+    effect            IS A ImpedimentEffect
+    affectedParty     IS A Party
+    affectedAspect    IS A AffectedAspect
+    affectedCurrency  IS A Currency
+    eventDate         IS A DATE
+    description       IS A STRING
+    isGoodFaithJudgment IS A BOOLEAN  -- For illegality/impossibility
+
+-- Notice of impediment
+DECLARE ImpedimentNotice HAS
+    notifyingParty    IS A Party
+    receivingParty    IS A Party
+    impediment        IS A ImpedimentEvent
+    noticeDate        IS A DATE
+    requestsCloseOut  IS A BOOLEAN
+
+-- §6.1: "If either Party is prevented from or hindered or delayed by reason
+-- of force majeure or act of state in the delivery or receipt of any Currency"
+GIVEN event IS A ImpedimentEvent
+GIVETH A BOOLEAN
+`is force majeure or act of state` MEANS
+    CONSIDER event's impedimentType
+    WHEN ForceMajeure desc THEN TRUE
+    WHEN ActOfState desc THEN TRUE
+    OTHERWISE FALSE
+
+-- §6.1: "or if it becomes or, in the good faith judgment of one of the Parties,
+-- may become unlawful or impossible for either Party to make or receive any
+-- payment"
+GIVEN event IS A ImpedimentEvent
+GIVETH A BOOLEAN
+`is illegality or impossibility` MEANS
+    CONSIDER event's impedimentType
+    WHEN Illegality desc THEN TRUE
+    WHEN Impossibility desc THEN TRUE
+    OTHERWISE FALSE
+
+-- Check if impediment triggers Section 6.1 rights
+GIVEN event IS A ImpedimentEvent
+GIVETH A BOOLEAN
+`section 6.1 applies` MEANS
+    `is force majeure or act of state` event
+    OR `is illegality or impossibility` event
+
+-- §6.1: "the Party for whom such performance has been prevented, hindered or
+-- delayed or has become illegal or impossible shall promptly give notice thereof"
+GIVEN notice IS A ImpedimentNotice
+GIVETH A BOOLEAN
+`notice was prompt` MEANS
+    daysDiff LESS THAN 2  -- "promptly" = within 1 Business Day
+    WHERE
+        eventSerial MEANS DATE_SERIAL (notice's impediment's eventDate)
+        noticeSerial MEANS DATE_SERIAL (notice's noticeDate)
+        daysDiff MEANS noticeSerial MINUS eventSerial
+
+-- =============================================================================
+§§ `6.1 Close-Out Rights Under Force Majeure`
+-- =============================================================================
+
+-- §6.1: "either Party may, by notice to the other Party, require the close-out
+-- and liquidation of each affected Currency Obligation"
+
+DECLARE ForceMajeureCloseOut HAS
+    requestingParty       IS A Party
+    affectedObligations   IS A LIST OF CurrencyObligation
+    closeOutDate          IS A DATE
+    calculatingParty      IS A Party  -- Performs Section 5.1 calculation
+
+-- Determine which party performs the calculation
+-- "the Party unaffected by such force majeure... shall perform the calculation"
+-- "or, if both Parties are so affected, whichever Party gave the relevant notice"
+GIVEN event IS A ImpedimentEvent
+      notifyingParty IS A Party
+      partyA IS A Party
+      partyB IS A Party
+GIVETH A Party
+`calculating party for force majeure` MEANS
+    IF (event's affectedParty's name) EQUALS (partyA's name)
+    THEN partyB  -- PartyB is unaffected, so calculates
+    ELSE IF (event's affectedParty's name) EQUALS (partyB's name)
+         THEN partyA
+         ELSE notifyingParty  -- Both affected, notifying party calculates
+
+-- §6.1: "Nothing in this Section 6.1 shall be taken as indicating that the Party
+-- treated as the Defaulting Party for the purpose of calculations required by
+-- Section 5.1 has committed any breach or default"
+DECLARE ForceMajeureCloseOutResult HAS
+    closeOut              IS A ForceMajeureCloseOut
+    treatedAsDefaulting   IS A Party
+    actuallyInDefault     IS A BOOLEAN  -- Always FALSE for force majeure
+    netSettlementAmount   IS A NUMBER
+    payerParty            IS A Party
+
+-- For force majeure close-outs, the treated-as-defaulting party is not actually
+-- in default
+GIVEN result IS A ForceMajeureCloseOutResult
+GIVETH A BOOLEAN
+`is actual default` MEANS
+    FALSE  -- Force majeure never constitutes actual default
+
+-- =============================================================================
+§§ `6.2 Transfer to Avoid Force Majeure`
+-- =============================================================================
+
+-- "the Party which has been prevented, hindered or delayed from performing shall,
+-- as a condition to its right to designate a close-out and liquidation of any
+-- affected Currency Obligation, use all reasonable efforts... to transfer...
+-- all its rights and obligations under the Agreement in respect of the affected
+-- Currency Obligations to another of its Designated Offices"
+
+DECLARE TransferAttempt HAS
+    affectedParty         IS A Party
+    sourceOffice          IS A DesignatedOffice
+    targetOffice          IS A DesignatedOffice
+    affectedObligations   IS A LIST OF CurrencyObligation
+    attemptDate           IS A DATE
+    wouldIncurLoss        IS A BOOLEAN  -- Transfer not required if would cause loss
+    otherPartyConsented   IS A BOOLEAN
+    transferSuccessful    IS A BOOLEAN
+
+-- §6.2: Transfer deadline is 20 days after giving notice
+GIVEN notice IS A ImpedimentNotice
+GIVETH A DATE
+`transfer deadline` MEANS
+    DATE_FROM_SERIAL ((DATE_SERIAL (notice's noticeDate)) PLUS 20)
+
+-- Check if transfer attempt is within deadline
+GIVEN attempt IS A TransferAttempt
+      notice IS A ImpedimentNotice
+GIVETH A BOOLEAN
+`transfer attempt timely` MEANS
+    (DATE_SERIAL (attempt's attemptDate)) LESS THAN (DATE_SERIAL deadline)
+    WHERE
+        deadline MEANS `transfer deadline` notice
+
+-- §6.2: "(which will not require such Party to incur a loss, excluding
+-- immaterial, incidental expenses)"
+GIVEN attempt IS A TransferAttempt
+GIVETH A BOOLEAN
+`transfer required` MEANS
+    NOT (attempt's wouldIncurLoss)
+
+-- §6.2: "Any such transfer will be subject to the prior written consent of
+-- the other Party, which consent will not be withheld if such other Party's
+-- policies in effect at such time would permit it to enter into transactions
+-- with the transferee Designated Office"
+DECLARE TransferConsentCriteria HAS
+    otherParty            IS A Party
+    targetOffice          IS A DesignatedOffice
+    policiesPermitTrading IS A BOOLEAN
+    wouldCauseMaterialTax IS A BOOLEAN
+    wouldCauseOtherCost   IS A BOOLEAN
+
+GIVEN criteria IS A TransferConsentCriteria
+GIVETH A BOOLEAN
+`consent should be granted` MEANS
+    (criteria's policiesPermitTrading)
+    AND NOT (criteria's wouldCauseMaterialTax)
+    AND NOT (criteria's wouldCauseOtherCost)
+
+-- Check if affected party has right to close-out
+-- Must have made reasonable transfer efforts first
+GIVEN affectedParty IS A Party
+      transferAttempted IS A BOOLEAN
+      transferSuccessful IS A BOOLEAN
+      transferNotRequired IS A BOOLEAN
+GIVETH A BOOLEAN
+`has close out right under 6.1` MEANS
+    IF transferSuccessful
+    THEN FALSE  -- No need to close out if transfer worked
+    ELSE IF transferNotRequired
+         THEN TRUE  -- Can close out without transfer attempt
+         ELSE transferAttempted  -- Must have tried to transfer
+
+-- =============================================================================
+§§ `Force Majeure Event Examples`
+-- =============================================================================
+
+-- Common force majeure events in FX context
+DECLARE ForceMajeureCategory IS ONE OF
+    NaturalDisaster      -- Earthquake, flood, hurricane
+    War                  -- Armed conflict
+    Terrorism            -- Terrorist attack
+    Strike               -- Labor action
+    CurrencyControls     -- Capital controls imposed
+    BankingSystemFailure -- Payment system down
+    CommunicationsFailure -- SWIFT outage
+    Other HAS description IS A STRING
+
+-- Categorize a force majeure event
+GIVEN event IS A ImpedimentEvent
+GIVETH A BOOLEAN
+`is natural disaster` MEANS
+    CONSIDER event's impedimentType
+    WHEN ForceMajeure desc THEN
+        desc EQUALS "earthquake"
+        OR desc EQUALS "flood"
+        OR desc EQUALS "hurricane"
+        OR desc EQUALS "natural disaster"
+    OTHERWISE FALSE
+
+-- =============================================================================
+§§ `Complete Force Majeure Workflow`
+-- =============================================================================
+
+-- The full workflow for handling a force majeure situation
+DECLARE ForceMajeureResolution HAS
+    impediment            IS A ImpedimentEvent
+    noticeGiven           IS A ImpedimentNotice
+    noticeWasPrompt       IS A BOOLEAN
+    transferAttempted     IS A BOOLEAN
+    transferSuccessful    IS A BOOLEAN
+    closeOutRequested     IS A BOOLEAN
+    closeOutDate          IS A MAYBE DATE
+    settlementAmount      IS A MAYBE NUMBER
+
+-- Determine the outcome of a force majeure situation
+GIVEN resolution IS A ForceMajeureResolution
+GIVETH A STRING
+`force majeure outcome` MEANS
+    IF resolution's transferSuccessful
+    THEN "Obligations transferred - Agreement continues"
+    ELSE IF resolution's closeOutRequested
+         THEN "Close-out and liquidation under Section 5.1"
+         ELSE "Pending resolution"
+
+-- =============================================================================
+§§ `Test Data`
+-- =============================================================================
+
+-- Sample parties
+`Bank Alpha` MEANS Party WITH
+    name IS "Alpha Bank"
+    jurisdiction IS "New York"
+    designatedOffices IS EMPTY
+    baseCurrency IS USD
+
+`Bank Beta` MEANS Party WITH
+    name IS "Beta Bank"
+    jurisdiction IS "London"
+    designatedOffices IS EMPTY
+    baseCurrency IS GBP
+
+-- Sample force majeure event
+`Sample Force Majeure` MEANS ImpedimentEvent WITH
+    impedimentType IS (ForceMajeure WITH description IS "banking system failure")
+    effect IS Prevented
+    affectedParty IS `Bank Alpha`
+    affectedAspect IS CurrencyDelivery
+    affectedCurrency IS USD
+    eventDate IS DATE_FROM_DMY 15 1 2025
+    description IS "Federal Reserve wire system outage"
+    isGoodFaithJudgment IS FALSE
+
+-- Sample illegality event
+`Sample Illegality` MEANS ImpedimentEvent WITH
+    impedimentType IS (Illegality WITH description IS "capital controls")
+    effect IS Prevented
+    affectedParty IS `Bank Beta`
+    affectedAspect IS PaymentMaking
+    affectedCurrency IS (Other WITH currencyCode IS "CNY")
+    eventDate IS DATE_FROM_DMY 20 1 2025
+    description IS "New capital controls prevent CNY transfers"
+    isGoodFaithJudgment IS TRUE
+
+-- Sample notice
+`Sample FM Notice` MEANS ImpedimentNotice WITH
+    notifyingParty IS `Bank Alpha`
+    receivingParty IS `Bank Beta`
+    impediment IS `Sample Force Majeure`
+    noticeDate IS DATE_FROM_DMY 15 1 2025
+    requestsCloseOut IS FALSE
+
+-- =============================================================================
+§§ `Test Evaluations`
+-- =============================================================================
+
+-- Test: Force majeure check
+#EVAL `is force majeure or act of state` `Sample Force Majeure`
+#EVAL `is force majeure or act of state` `Sample Illegality`
+
+-- Test: Illegality check
+#EVAL `is illegality or impossibility` `Sample Force Majeure`
+#EVAL `is illegality or impossibility` `Sample Illegality`
+
+-- Test: Section 6.1 applies
+#EVAL `section 6.1 applies` `Sample Force Majeure`
+#EVAL `section 6.1 applies` `Sample Illegality`
+
+-- Test: Notice was prompt (same day)
+#EVAL `notice was prompt` `Sample FM Notice`
+
+-- Test: Transfer deadline (20 days from notice)
+#EVAL `transfer deadline` `Sample FM Notice`
+
+-- Test: Calculating party
+#EVAL `calculating party for force majeure` `Sample Force Majeure` `Bank Alpha` `Bank Alpha` `Bank Beta`
+
+-- Test: Consent criteria
+#EVAL `consent should be granted` (TransferConsentCriteria WITH
+    otherParty IS `Bank Beta`
+    targetOffice IS (DesignatedOffice WITH officeName IS "Tokyo" location IS "Japan")
+    policiesPermitTrading IS TRUE
+    wouldCauseMaterialTax IS FALSE
+    wouldCauseOtherCost IS FALSE)
+
+#EVAL `consent should be granted` (TransferConsentCriteria WITH
+    otherParty IS `Bank Beta`
+    targetOffice IS (DesignatedOffice WITH officeName IS "Tokyo" location IS "Japan")
+    policiesPermitTrading IS TRUE
+    wouldCauseMaterialTax IS TRUE
+    wouldCauseOtherCost IS FALSE)
+
+-- Test: Close-out right
+#EVAL `has close out right under 6.1` `Bank Alpha` TRUE FALSE FALSE
+#EVAL `has close out right under 6.1` `Bank Alpha` FALSE FALSE TRUE
+
+-- =============================================================================
+-- End of IFEMA Section 6
+-- =============================================================================
