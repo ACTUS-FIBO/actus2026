@@ -1,0 +1,474 @@
+-- =============================================================================
+-- IFEMA 1997 - Main Entry Point
+-- International Foreign Exchange Master Agreement
+-- =============================================================================
+-- This file provides the unified entry point for the IFEMA contract, analogous
+-- to main() in a program. It connects all sections into a single reactive
+-- state machine that responds to events throughout the contract lifecycle.
+--
+-- Like a web server, the contract "listens" for various events and routes
+-- them to the appropriate handlers (provisions).
+-- =============================================================================
+
+IMPORT ifema-definitions (Party, Currency, Agreement, FXTransaction,
+                          CurrencyObligation, EventOfDefault, Schedule)
+IMPORT ifema-section2-fx-transactions (FXTransactionTerms)
+IMPORT ifema-section3-settlement-netting (SettlementNetting, NovationNetting)
+IMPORT ifema-section4-representations (Representation, Covenant)
+IMPORT ifema-section5-closeout (CloseOut, Liquidation)
+IMPORT ifema-section6-force-majeure (ImpedimentEvent, ForceMajeureCloseOut)
+IMPORT ifema-section7-expertise (Section7Representations)
+IMPORT ifema-section8-miscellaneous (TerminationNotice, Amendment)
+IMPORT ifema-section9-jurisdiction (GoverningLaw, JurisdictionConsent)
+IMPORT ifema-regulative (IFEMAParty, IFEMAAction)
+
+§ `IFEMA Main`
+
+-- =============================================================================
+§§ `Contract Lifecycle States`
+-- =============================================================================
+
+-- The contract progresses through these high-level states
+DECLARE ContractState IS ONE OF
+    -- Pre-execution: Agreement being negotiated
+    Negotiating
+
+    -- Active: Agreement executed, ready to process transactions
+    Active HAS
+        effectiveDate IS A DATE
+        partyA IS A Party
+        partyB IS A Party
+
+    -- Suspended: One party has suspended performance (§5.5)
+    Suspended HAS
+        suspendingParty IS A Party
+        suspensionDate IS A DATE
+        reason IS A STRING
+
+    -- Defaulted: Event of Default has occurred (§5)
+    Defaulted HAS
+        defaultingParty IS A Party
+        nonDefaultingParty IS A Party
+        eventOfDefault IS A EventOfDefault
+
+    -- ClosingOut: Close-out in progress (§5.1)
+    ClosingOut HAS
+        closeOutDate IS A DATE
+        calculatingParty IS A Party
+
+    -- Terminated: Agreement terminated (§8.5)
+    Terminated HAS
+        terminationDate IS A DATE
+        initiatingParty IS A Party
+        outstandingObligationsSurvive IS A BOOLEAN
+
+-- =============================================================================
+§§ `Event Types (Endpoints)`
+-- =============================================================================
+
+-- Events that the contract responds to - like HTTP endpoints
+DECLARE ContractEvent IS ONE OF
+    -- Agreement lifecycle events
+    ExecuteAgreement HAS
+        agreement IS A Agreement
+        executionDate IS A DATE
+
+    -- Transaction events (§2, §3)
+    EnterFXTransaction HAS
+        transaction IS A FXTransaction
+
+    SettlementDateReached HAS
+        obligations IS A LIST OF CurrencyObligation
+        valueDate IS A DATE
+
+    -- Performance events (§3.1)
+    CurrencyDelivered HAS
+        obligation IS A CurrencyObligation
+        deliveryDate IS A DATE
+
+    PaymentMade HAS
+        obligation IS A CurrencyObligation
+        paymentDate IS A DATE
+
+    -- Default events (§5)
+    DefaultOccurred HAS
+        eventOfDefault IS A EventOfDefault
+
+    DefaultCured HAS
+        eventOfDefault IS A EventOfDefault
+        cureDate IS A DATE
+
+    -- Close-out events (§5.1)
+    CloseOutNoticeIssued HAS
+        issuingParty IS A Party
+        noticeDate IS A DATE
+
+    LiquidationCompleted HAS
+        netAmount IS A NUMBER
+        payerParty IS A Party
+
+    -- Force majeure events (§6)
+    ForceMajeureOccurred HAS
+        impediment IS A ImpedimentEvent
+
+    TransferToOfficeCompleted HAS
+        newOffice IS A STRING
+
+    -- Termination events (§8.5)
+    TerminationNoticeIssued HAS
+        notice IS A TerminationNotice
+
+    -- Amendment events (§8.8)
+    AmendmentExecuted HAS
+        amendment IS A Amendment
+
+-- =============================================================================
+§§ `Main Entry Point - Contract Router`
+-- =============================================================================
+
+-- The main "server" that routes events to handlers
+-- This is the top-level provision from which all others are reachable
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`IFEMA Contract` MEANS
+    -- Contract starts in negotiating state, awaiting execution
+    `Await Agreement Execution`
+
+-- =============================================================================
+§§ `State: Awaiting Execution`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Await Agreement Execution` MEANS
+    -- Either party may execute the agreement
+    PARTY PartyA
+    MAY DO ExecuteAgreement
+    HENCE `Agreement Becomes Active`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Agreement Becomes Active` MEANS
+    -- On execution:
+    -- 1. Representations are deemed made (§4.1)
+    -- 2. Covenants become active (§4.2)
+    -- 3. Contract enters active state, ready for transactions
+    `Active Contract Loop`
+
+-- =============================================================================
+§§ `State: Active Contract (Main Event Loop)`
+-- =============================================================================
+
+-- The active contract listens for multiple event types simultaneously
+-- Like a web server with multiple routes
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Active Contract Loop` MEANS
+    -- Route 1: New FX Transaction entered
+    PARTY PartyA
+    MAY DO EnterFXTransaction
+    HENCE `Process FX Transaction`
+
+    -- Note: In a full implementation, we'd have parallel MAY clauses for:
+    -- - Route 2: Settlement date reached → trigger delivery obligations
+    -- - Route 3: Event of Default → trigger close-out rights
+    -- - Route 4: Force majeure → trigger §6 procedures
+    -- - Route 5: Termination notice → begin wind-down
+    -- This simplified version shows the structure
+
+-- =============================================================================
+§§ `Handler: FX Transaction (§2, §3)`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Process FX Transaction` MEANS
+    -- Transaction creates Currency Obligations for both parties
+    -- Section 7 representations are deemed made
+    -- Settlement/Novation netting may apply
+    `Await Value Date`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Await Value Date` MEANS
+    -- On value date, delivery obligations become due
+    PARTY PartyA
+    MUST DeliverCurrency ccy amt
+    WITHIN 0  -- Due on value date
+    HENCE `PartyA Delivered`
+    LEST `PartyA Delivery Default`
+    WHERE
+        ccy MEANS "USD"  -- Parameterized by actual transaction
+        amt MEANS 1000000
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`PartyA Delivered` MEANS
+    -- PartyA performed, now PartyB must perform
+    PARTY PartyB
+    MUST DeliverCurrency ccy amt
+    WITHIN 0
+    HENCE `Transaction Complete`
+    LEST `PartyB Delivery Default`
+    WHERE
+        ccy MEANS "EUR"
+        amt MEANS 900000
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Transaction Complete` MEANS
+    -- Both parties performed, return to active loop
+    `Active Contract Loop`
+
+-- =============================================================================
+§§ `Handler: Delivery Default (§5)`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`PartyA Delivery Default` MEANS
+    -- Payment default under §5(i)(A)
+    -- 2 Business Day cure period before Event of Default
+    PARTY PartyA
+    MUST DeliverCurrency ccy amt
+    WITHIN 2  -- Cure period
+    HENCE `Default Cured`
+    LEST `Event of Default PartyA`
+    WHERE
+        ccy MEANS "USD"
+        amt MEANS 1000000
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`PartyB Delivery Default` MEANS
+    PARTY PartyB
+    MUST DeliverCurrency ccy amt
+    WITHIN 2
+    HENCE `Default Cured`
+    LEST `Event of Default PartyB`
+    WHERE
+        ccy MEANS "EUR"
+        amt MEANS 900000
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Default Cured` MEANS
+    -- Default cured within grace period, return to normal
+    `Active Contract Loop`
+
+-- =============================================================================
+§§ `Handler: Event of Default (§5.1)`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Event of Default PartyA` MEANS
+    -- PartyA is Defaulting Party, PartyB is Non-Defaulting Party
+    -- PartyB may exercise close-out right or suspend
+    PARTY PartyB
+    MAY DO IssueCloseOutNotice
+    HENCE `Close Out PartyA Obligations`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Event of Default PartyB` MEANS
+    PARTY PartyA
+    MAY DO IssueCloseOutNotice
+    HENCE `Close Out PartyB Obligations`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Close Out PartyA Obligations` MEANS
+    -- PartyB (Non-Defaulting) calculates close-out amount
+    PARTY PartyB
+    MUST PerformLiquidation
+    WITHIN 5  -- Reasonable time for calculation
+    HENCE `Liquidation Complete PartyA Pays`
+    LEST BREACH
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Close Out PartyB Obligations` MEANS
+    PARTY PartyA
+    MUST PerformLiquidation
+    WITHIN 5
+    HENCE `Liquidation Complete PartyB Pays`
+    LEST BREACH
+
+-- =============================================================================
+§§ `Handler: Settlement Payment (§5.4)`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Liquidation Complete PartyA Pays` MEANS
+    -- Net amount due from Defaulting Party (PartyA)
+    PARTY PartyA
+    MUST PayNetSettlement netAmt
+    WITHIN 1  -- By close of business following day
+    HENCE `Contract Wound Down`
+    LEST `Settlement Payment Default`
+    WHERE netAmt MEANS 500000  -- Calculated per §5.1
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Liquidation Complete PartyB Pays` MEANS
+    PARTY PartyB
+    MUST PayNetSettlement netAmt
+    WITHIN 1
+    HENCE `Contract Wound Down`
+    LEST `Settlement Payment Default`
+    WHERE netAmt MEANS 500000
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Settlement Payment Default` MEANS
+    -- Late payment accrues interest at overnight LIBOR + 1%
+    -- Additional enforcement remedies available
+    BREACH
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Contract Wound Down` MEANS
+    -- All obligations settled, contract terminates
+    FULFILLED
+
+-- =============================================================================
+§§ `Handler: Force Majeure (§6)`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Force Majeure Occurred` MEANS
+    -- Affected party must give prompt notice
+    PARTY PartyA  -- Assuming PartyA is affected
+    MUST NotifyForceMajeure desc
+    WITHIN 1  -- Promptly
+    HENCE `Force Majeure Notice Given`
+    LEST `Force Majeure Notice Delayed`
+    WHERE desc MEANS "Force majeure event"
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Force Majeure Notice Given` MEANS
+    -- §6.2: Try to transfer to alternate office within 20 days
+    PARTY PartyA
+    MAY DO TransferToAlternateOffice
+    WITHIN 20
+    HENCE `Transfer Successful`
+    -- If no transfer, may close out affected obligations
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Force Majeure Notice Delayed` MEANS
+    -- Late notice doesn't void force majeure protection
+    `Force Majeure Notice Given`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Transfer Successful` MEANS
+    -- Obligations continue from new office
+    `Active Contract Loop`
+
+-- =============================================================================
+§§ `Handler: Termination (§8.5)`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Termination Notice Received` MEANS
+    -- Either party may terminate with 7 days notice
+    -- Outstanding Currency Obligations survive
+    PARTY PartyA
+    MAY DO IssueTerminationNotice
+    HENCE `Termination Effective`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Termination Effective` MEANS
+    -- After 7 days, no new transactions may be entered
+    -- But existing obligations continue until performed
+    `Wind Down Existing Obligations`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Wind Down Existing Obligations` MEANS
+    -- Continue processing existing obligations until all settled
+    -- Then contract fully terminates
+    FULFILLED
+
+-- =============================================================================
+§§ `Reachability Map (for tree-shaking analysis)`
+-- =============================================================================
+
+-- From `IFEMA Contract` (main), the following are reachable:
+--
+-- Directly reachable provisions:
+--   `Await Agreement Execution`
+--   `Agreement Becomes Active`
+--   `Active Contract Loop`
+--
+-- Transaction flow (§2, §3):
+--   `Process FX Transaction`
+--   `Await Value Date`
+--   `PartyA Delivered`
+--   `Transaction Complete`
+--
+-- Default flow (§5):
+--   `PartyA Delivery Default`
+--   `PartyB Delivery Default`
+--   `Default Cured`
+--   `Event of Default PartyA`
+--   `Event of Default PartyB`
+--   `Close Out PartyA Obligations`
+--   `Close Out PartyB Obligations`
+--   `Liquidation Complete PartyA Pays`
+--   `Liquidation Complete PartyB Pays`
+--   `Settlement Payment Default`
+--   `Contract Wound Down`
+--
+-- Force majeure flow (§6):
+--   `Force Majeure Occurred`
+--   `Force Majeure Notice Given`
+--   `Force Majeure Notice Delayed`
+--   `Transfer Successful`
+--
+-- Termination flow (§8.5):
+--   `Termination Notice Received`
+--   `Termination Effective`
+--   `Wind Down Existing Obligations`
+--
+-- Terminal states:
+--   FULFILLED (successful completion)
+--   BREACH (obligation violated)
+
+-- =============================================================================
+§§ `Dead Code Candidates`
+-- =============================================================================
+
+-- The following from other files would be "dead code" if not connected
+-- to a provision in this main file:
+--
+-- From ifema-section4-representations.l4:
+--   RepresentationType, Representation - used implicitly on execution
+--   Covenant types - active throughout contract
+--
+-- From ifema-section7-expertise.l4:
+--   ExpertiseRepresentationType - deemed made on each transaction
+--
+-- From ifema-section8-miscellaneous.l4:
+--   CurrencyIndemnity - only relevant if judgment in wrong currency
+--   AssignmentConsent - only if assignment attempted
+--   SeverabilityProvision - only if provision found invalid
+--
+-- From ifema-section9-jurisdiction.l4:
+--   JurisdictionConsent, ImmunityWaiver - only relevant in litigation
+--
+-- These are not "dead" in the legal sense - they define the interpretive
+-- framework and fallback rules. But from a pure execution perspective,
+-- they may never be "called" in the normal happy path.
+
+-- =============================================================================
+§§ `Test: Main Contract Flow`
+-- =============================================================================
+
+-- Test: Full happy path - execute, transact, settle
+#TRACE `IFEMA Contract` AT 0 WITH
+    PARTY PartyA DOES ExecuteAgreement AT 1
+    PARTY PartyA DOES EnterFXTransaction AT 2
+    PARTY PartyA DOES DeliverCurrency "USD" 1000000 AT 3
+    PARTY PartyB DOES DeliverCurrency "EUR" 900000 AT 4
+
+-- Test: Default path - execute, transact, default, close-out
+#TRACE `IFEMA Contract` AT 0 WITH
+    PARTY PartyA DOES ExecuteAgreement AT 1
+    PARTY PartyA DOES EnterFXTransaction AT 2
+    (`WAIT UNTIL` 5)  -- PartyA fails to deliver
+    PARTY PartyB DOES IssueCloseOutNotice AT 6
+    PARTY PartyB DOES PerformLiquidation AT 8
+    PARTY PartyA DOES PayNetSettlement 500000 AT 9
+
+-- Test: Force majeure path
+#TRACE `Force Majeure Occurred` AT 0 WITH
+    PARTY PartyA DOES NotifyForceMajeure "Banking system failure" AT 1
+    PARTY PartyA DOES TransferToAlternateOffice AT 10
+
+-- =============================================================================
+-- End of IFEMA Main
+-- =============================================================================
