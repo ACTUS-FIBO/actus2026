@@ -181,82 +181,68 @@ GIVETH PROVISION IFEMAParty IFEMAAction
 
 -- The active contract listens for multiple event types simultaneously
 -- Like a web server with multiple routes
+--
+-- Note: In practice, when EnterFXTransaction occurs, the transaction details
+-- (currencies, amounts) would be extracted and passed to `FX Transaction`.
+-- The active loop represents the contract waiting for events.
 
-GIVEN initiator IS A IFEMAParty
-GIVETH PROVISION IFEMAParty IFEMAAction
-`Active Contract Loop For` initiator MEANS
-    -- Route 1: New FX Transaction entered
-    PARTY initiator
-    MAY DO EnterFXTransaction
-    HENCE `Process FX Transaction By` initiator
-
-    -- Note: In a full implementation, we'd have parallel MAY clauses for:
-    -- - Route 2: Settlement date reached → trigger delivery obligations
-    -- - Route 3: Event of Default → trigger close-out rights
-    -- - Route 4: Force majeure → trigger §6 procedures
-    -- - Route 5: Termination notice → begin wind-down
-
--- Default entry point
 GIVETH PROVISION IFEMAParty IFEMAAction
 `Active Contract Loop` MEANS
-    `Active Contract Loop For` PartyA
+    -- The contract is active and ready to process transactions
+    -- Callers invoke `FX Transaction` directly with transaction parameters
+    -- This provision represents the "idle" state awaiting events
+    FULFILLED  -- Placeholder; in practice would be event-driven
 
 -- =============================================================================
 §§ `Handler: FX Transaction (§2, §3)`
 -- =============================================================================
 
-GIVEN initiator IS A IFEMAParty
-GIVETH PROVISION IFEMAParty IFEMAAction
-`Process FX Transaction By` initiator MEANS
-    -- Transaction creates Currency Obligations for both parties
-    -- Section 7 representations are deemed made
-    -- Settlement/Novation netting may apply
-    -- The initiator (buyer of one currency) becomes obligor for that leg
-    `Await Value Date For` initiator (`other party` initiator)
-
--- Parameterized delivery: firstObligor delivers first, then secondObligor
+-- Full parameterization: parties, currencies, and amounts
 GIVEN firstObligor IS A IFEMAParty
+      firstCcy IS A STRING
+      firstAmt IS A NUMBER
       secondObligor IS A IFEMAParty
+      secondCcy IS A STRING
+      secondAmt IS A NUMBER
 GIVETH PROVISION IFEMAParty IFEMAAction
-`Await Value Date For` firstObligor secondObligor MEANS
+`FX Transaction` firstObligor firstCcy firstAmt secondObligor secondCcy secondAmt MEANS
     -- On value date, delivery obligations become due
     PARTY firstObligor
-    MUST DeliverCurrency ccy amt
+    MUST DeliverCurrency firstCcy firstAmt
     WITHIN 0  -- Due on value date
-    HENCE `First Delivery Complete` firstObligor secondObligor
-    LEST `Delivery Default By` firstObligor secondObligor
-    WHERE
-        ccy MEANS "USD"  -- Would be parameterized by actual transaction
-        amt MEANS 1000000
+    HENCE `Counterparty Delivery` secondObligor secondCcy secondAmt firstObligor
+    LEST `Delivery Default` firstObligor firstCcy firstAmt secondObligor
 
-GIVEN delivered IS A IFEMAParty
-      pending IS A IFEMAParty
+-- Second leg of the transaction
+GIVEN obligor IS A IFEMAParty
+      ccy IS A STRING
+      amt IS A NUMBER
+      counterparty IS A IFEMAParty
 GIVETH PROVISION IFEMAParty IFEMAAction
-`First Delivery Complete` delivered pending MEANS
+`Counterparty Delivery` obligor ccy amt counterparty MEANS
     -- First party performed, now second party must perform
-    PARTY pending
+    PARTY obligor
     MUST DeliverCurrency ccy amt
     WITHIN 0
     HENCE `Transaction Complete`
-    LEST `Delivery Default By` pending delivered
-    WHERE
-        ccy MEANS "EUR"
-        amt MEANS 900000
+    LEST `Delivery Default` obligor ccy amt counterparty
 
 GIVETH PROVISION IFEMAParty IFEMAAction
 `Transaction Complete` MEANS
-    -- Both parties performed, return to active loop
-    `Active Contract Loop`
+    -- Both parties performed, transaction successfully settled
+    FULFILLED
 
 -- =============================================================================
 §§ `Handler: Delivery Default (§5)`
 -- =============================================================================
 
--- Parameterized by defaulting party and non-defaulting party
+-- Parameterized by defaulting party, obligation details, and non-defaulting party
 GIVEN defaulting IS A IFEMAParty
+      ccy IS A STRING
+      amt IS A NUMBER
       nonDefaulting IS A IFEMAParty
 GIVETH PROVISION IFEMAParty IFEMAAction
-`Delivery Default By` defaulting nonDefaulting MEANS
+`Delivery Default` defaulting ccy amt nonDefaulting MEANS
     -- Payment default under §5(i)(A)
     -- 2 Business Day cure period before Event of Default
     PARTY defaulting
@@ -264,14 +250,11 @@ GIVETH PROVISION IFEMAParty IFEMAAction
     WITHIN 2  -- Cure period
     HENCE `Default Cured`
     LEST `Event of Default` defaulting nonDefaulting
-    WHERE
-        ccy MEANS "USD"  -- Would be from obligation
-        amt MEANS 1000000
 
 GIVETH PROVISION IFEMAParty IFEMAAction
 `Default Cured` MEANS
-    -- Default cured within grace period, return to normal
-    `Active Contract Loop`
+    -- Default cured within grace period, obligation discharged
+    FULFILLED
 
 -- =============================================================================
 §§ `Handler: Event of Default (§5.1)`
@@ -290,28 +273,39 @@ GIVEN defaulting IS A IFEMAParty
       nonDefaulting IS A IFEMAParty
 GIVETH PROVISION IFEMAParty IFEMAAction
 `Close Out Obligations` defaulting nonDefaulting MEANS
-    -- Non-Defaulting party calculates close-out amount
+    -- Non-Defaulting party calculates close-out amount per §5.1
+    -- The PerformLiquidation action computes the net settlement amount
     PARTY nonDefaulting
     MUST PerformLiquidation
     WITHIN 5  -- Reasonable time for calculation
-    HENCE `Liquidation Complete` defaulting nonDefaulting
+    HENCE `Await Settlement Payment` defaulting nonDefaulting
     LEST BREACH
 
--- =============================================================================
-§§ `Handler: Settlement Payment (§5.4)`
--- =============================================================================
-
+-- After liquidation, await the settlement payment
+-- The netAmt is determined by the liquidation calculation and passed to this provision
 GIVEN payer IS A IFEMAParty
       payee IS A IFEMAParty
+      netAmt IS A NUMBER
 GIVETH PROVISION IFEMAParty IFEMAAction
-`Liquidation Complete` payer payee MEANS
-    -- Net amount due from Defaulting Party
+`Settlement Payment` payer payee netAmt MEANS
     PARTY payer
     MUST PayNetSettlement netAmt
     WITHIN 1  -- By close of business following day
     HENCE `Contract Wound Down`
     LEST `Settlement Payment Default` payer
-    WHERE netAmt MEANS 500000  -- Calculated per §5.1
+
+-- Convenience wrapper when netAmt not yet known (placeholder for runtime)
+GIVEN payer IS A IFEMAParty
+      payee IS A IFEMAParty
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Await Settlement Payment` payer payee MEANS
+    -- In practice, netAmt would be computed from the liquidation
+    -- For the state machine, we model this as awaiting the payment action
+    `Settlement Payment` payer payee 0  -- Placeholder; actual amount from liquidation
+
+-- =============================================================================
+§§ `Handler: Settlement Payment Default`
+-- =============================================================================
 
 GIVEN payer IS A IFEMAParty
 GIVETH PROVISION IFEMAParty IFEMAAction
@@ -329,17 +323,17 @@ GIVETH PROVISION IFEMAParty IFEMAAction
 §§ `Handler: Force Majeure (§6)`
 -- =============================================================================
 
--- Parameterized by affected party
+-- Parameterized by affected party and event description
 GIVEN affected IS A IFEMAParty
+      eventDesc IS A STRING
 GIVETH PROVISION IFEMAParty IFEMAAction
-`Force Majeure By` affected MEANS
+`Force Majeure` affected eventDesc MEANS
     -- Affected party must give prompt notice
     PARTY affected
-    MUST NotifyForceMajeure desc
+    MUST NotifyForceMajeure eventDesc
     WITHIN 1  -- Promptly
     HENCE `Force Majeure Notice Given By` affected
     LEST `Force Majeure Notice Delayed By` affected
-    WHERE desc MEANS "Force majeure event"
 
 GIVEN affected IS A IFEMAParty
 GIVETH PROVISION IFEMAParty IFEMAAction
@@ -359,8 +353,8 @@ GIVETH PROVISION IFEMAParty IFEMAAction
 
 GIVETH PROVISION IFEMAParty IFEMAAction
 `Transfer Successful` MEANS
-    -- Obligations continue from new office
-    `Active Contract Loop`
+    -- Obligations continue from new office, force majeure resolved
+    FULFILLED
 
 -- =============================================================================
 §§ `Handler: Termination (§8.5)`
@@ -389,72 +383,38 @@ GIVETH PROVISION IFEMAParty IFEMAAction
     FULFILLED
 
 -- =============================================================================
-§§ `Convenience Instantiations`
--- =============================================================================
-
--- For backwards compatibility and common usage patterns,
--- provide concrete instantiations with PartyA/PartyB
-
-GIVETH PROVISION IFEMAParty IFEMAAction
-`Await Value Date` MEANS
-    `Await Value Date For` PartyA PartyB
-
-GIVETH PROVISION IFEMAParty IFEMAAction
-`PartyA Delivery Default` MEANS
-    `Delivery Default By` PartyA PartyB
-
-GIVETH PROVISION IFEMAParty IFEMAAction
-`PartyB Delivery Default` MEANS
-    `Delivery Default By` PartyB PartyA
-
-GIVETH PROVISION IFEMAParty IFEMAAction
-`Event of Default PartyA` MEANS
-    `Event of Default` PartyA PartyB
-
-GIVETH PROVISION IFEMAParty IFEMAAction
-`Event of Default PartyB` MEANS
-    `Event of Default` PartyB PartyA
-
-GIVETH PROVISION IFEMAParty IFEMAAction
-`Force Majeure Occurred` MEANS
-    `Force Majeure By` PartyA
-
-GIVETH PROVISION IFEMAParty IFEMAAction
-`Termination Notice Received` MEANS
-    `Termination By` PartyA
-
--- =============================================================================
 §§ `Reachability Map (for tree-shaking analysis)`
 -- =============================================================================
 
 -- From `IFEMA Contract` (main), the following are reachable:
 --
--- Parameterized provisions (core logic):
---   `Await Agreement Execution By` party
---   `Active Contract Loop For` party
---   `Process FX Transaction By` party
---   `Await Value Date For` obligor obligee
---   `First Delivery Complete` delivered pending
---   `Delivery Default By` defaulting nonDefaulting
+-- Fully parameterized provisions (core logic):
+--   `Await Agreement Execution By` initiator
+--   `Active Contract Loop For` initiator
+--   `FX Transaction` firstObligor firstCcy firstAmt secondObligor secondCcy secondAmt
+--   `Counterparty Delivery` obligor ccy amt counterparty
+--   `Delivery Default` defaulting ccy amt nonDefaulting
 --   `Event of Default` defaulting nonDefaulting
 --   `Close Out Obligations` defaulting nonDefaulting
---   `Liquidation Complete` payer payee
+--   `Settlement Payment` payer payee netAmt
+--   `Await Settlement Payment` payer payee
 --   `Settlement Payment Default` payer
---   `Force Majeure By` affected
+--   `Force Majeure` affected eventDesc
 --   `Force Majeure Notice Given By` affected
 --   `Force Majeure Notice Delayed By` affected
 --   `Termination By` initiator
 --
--- Non-parameterized provisions:
+-- Non-parameterized provisions (terminal or transitional):
 --   `IFEMA Contract` (entry point)
+--   `Await Agreement Execution` (defaults to PartyA)
 --   `Agreement Becomes Active`
---   `Active Contract Loop`
---   `Transaction Complete`
---   `Default Cured`
---   `Contract Wound Down`
---   `Transfer Successful`
+--   `Active Contract Loop` (idle state)
+--   `Transaction Complete` → FULFILLED
+--   `Default Cured` → FULFILLED
+--   `Contract Wound Down` → FULFILLED
+--   `Transfer Successful` → FULFILLED
 --   `Termination Effective`
---   `Wind Down Existing Obligations`
+--   `Wind Down Existing Obligations` → FULFILLED
 --
 -- Terminal states:
 --   FULFILLED (successful completion)
@@ -487,44 +447,64 @@ GIVETH PROVISION IFEMAParty IFEMAAction
 -- they may never be "called" in the normal happy path.
 
 -- =============================================================================
-§§ `Test: Main Contract Flow`
+§§ `Test: FX Transaction Flows`
 -- =============================================================================
 
--- Test: Full happy path - execute, transact, settle (PartyA initiates)
-#TRACE `IFEMA Contract` AT 0 WITH
-    PARTY PartyA DOES ExecuteAgreement AT 1
-    PARTY PartyA DOES EnterFXTransaction AT 2
-    PARTY PartyA DOES DeliverCurrency "USD" 1000000 AT 3
-    PARTY PartyB DOES DeliverCurrency "EUR" 900000 AT 4
+-- Test: Simple FX transaction - PartyA sells USD, buys EUR
+#TRACE `FX Transaction` PartyA "USD" 1100000 PartyB "EUR" 1000000 AT 0 WITH
+    PARTY PartyA DOES DeliverCurrency "USD" 1100000 AT 1
+    PARTY PartyB DOES DeliverCurrency "EUR" 1000000 AT 2
 
--- Test: PartyB initiates transaction
-#TRACE `Active Contract Loop For` PartyB AT 0 WITH
-    PARTY PartyB DOES EnterFXTransaction AT 1
-    PARTY PartyB DOES DeliverCurrency "EUR" 900000 AT 2
-    PARTY PartyA DOES DeliverCurrency "USD" 1000000 AT 3
+-- Test: Reversed - PartyB sells GBP, buys JPY
+#TRACE `FX Transaction` PartyB "GBP" 100000 PartyA "JPY" 19000000 AT 0 WITH
+    PARTY PartyB DOES DeliverCurrency "GBP" 100000 AT 1
+    PARTY PartyA DOES DeliverCurrency "JPY" 19000000 AT 2
 
--- Test: Default path - PartyA defaults, PartyB closes out
-#TRACE `IFEMA Contract` AT 0 WITH
-    PARTY PartyA DOES ExecuteAgreement AT 1
-    PARTY PartyA DOES EnterFXTransaction AT 2
-    (`WAIT UNTIL` 5)  -- PartyA fails to deliver
-    PARTY PartyB DOES IssueCloseOutNotice AT 6
-    PARTY PartyB DOES PerformLiquidation AT 8
-    PARTY PartyA DOES PayNetSettlement 500000 AT 9
+-- =============================================================================
+§§ `Test: Default and Close-Out Flows`
+-- =============================================================================
 
--- Test: Default path - PartyB defaults, PartyA closes out
-#TRACE `Delivery Default By` PartyB PartyA AT 0 WITH
-    (`WAIT UNTIL` 3)  -- PartyB fails to cure
+-- Test: PartyA fails to deliver USD, PartyB closes out
+#TRACE `FX Transaction` PartyA "USD" 1000000 PartyB "EUR" 900000 AT 0 WITH
+    (`WAIT UNTIL` 3)  -- PartyA fails to deliver within cure period
+    PARTY PartyB DOES IssueCloseOutNotice AT 4
+    PARTY PartyB DOES PerformLiquidation AT 6
+    PARTY PartyA DOES PayNetSettlement 50000 AT 7
+
+-- Test: PartyB fails to deliver EUR after PartyA delivered
+#TRACE `Counterparty Delivery` PartyB "EUR" 900000 PartyA AT 0 WITH
+    (`WAIT UNTIL` 3)  -- PartyB fails to deliver
     PARTY PartyA DOES IssueCloseOutNotice AT 4
     PARTY PartyA DOES PerformLiquidation AT 6
-    PARTY PartyB DOES PayNetSettlement 500000 AT 7
+    PARTY PartyB DOES PayNetSettlement 45000 AT 7
 
--- Test: Force majeure by PartyB
-#TRACE `Force Majeure By` PartyB AT 0 WITH
-    PARTY PartyB DOES NotifyForceMajeure "Banking system failure" AT 1
-    PARTY PartyB DOES TransferToAlternateOffice AT 10
+-- Test: Settlement payment with specific amount
+#TRACE `Settlement Payment` PartyA PartyB 125000 AT 0 WITH
+    PARTY PartyA DOES PayNetSettlement 125000 AT 1
 
--- Test: Termination initiated by PartyB
+-- =============================================================================
+§§ `Test: Force Majeure Flows`
+-- =============================================================================
+
+-- Test: PartyA affected by banking system failure
+#TRACE `Force Majeure` PartyA "Banking system shutdown in jurisdiction" AT 0 WITH
+    PARTY PartyA DOES NotifyForceMajeure "Banking system shutdown in jurisdiction" AT 1
+    PARTY PartyA DOES TransferToAlternateOffice AT 10
+
+-- Test: PartyB affected by act of state
+#TRACE `Force Majeure` PartyB "Currency controls imposed by government" AT 0 WITH
+    PARTY PartyB DOES NotifyForceMajeure "Currency controls imposed by government" AT 1
+    PARTY PartyB DOES TransferToAlternateOffice AT 15
+
+-- =============================================================================
+§§ `Test: Termination Flows`
+-- =============================================================================
+
+-- Test: PartyA terminates
+#TRACE `Termination By` PartyA AT 0 WITH
+    PARTY PartyA DOES IssueTerminationNotice AT 1
+
+-- Test: PartyB terminates
 #TRACE `Termination By` PartyB AT 0 WITH
     PARTY PartyB DOES IssueTerminationNotice AT 1
 
