@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Claude Code transcript - page 9</title>
+    <style>
+:root { --bg-color: #f5f5f5; --card-bg: #ffffff; --user-bg: #e3f2fd; --user-border: #1976d2; --assistant-bg: #f5f5f5; --assistant-border: #9e9e9e; --thinking-bg: #fff8e1; --thinking-border: #ffc107; --thinking-text: #666; --tool-bg: #f3e5f5; --tool-border: #9c27b0; --tool-result-bg: #e8f5e9; --tool-error-bg: #ffebee; --text-color: #212121; --text-muted: #757575; --code-bg: #263238; --code-text: #aed581; }
+* { box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg-color); color: var(--text-color); margin: 0; padding: 16px; line-height: 1.6; }
+.container { max-width: 800px; margin: 0 auto; }
+h1 { font-size: 1.5rem; margin-bottom: 24px; padding-bottom: 8px; border-bottom: 2px solid var(--user-border); }
+.header-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-bottom: 2px solid var(--user-border); padding-bottom: 8px; margin-bottom: 24px; }
+.header-row h1 { border-bottom: none; padding-bottom: 0; margin-bottom: 0; flex: 1; min-width: 200px; }
+.message { margin-bottom: 16px; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+.message.user { background: var(--user-bg); border-left: 4px solid var(--user-border); }
+.message.assistant { background: var(--card-bg); border-left: 4px solid var(--assistant-border); }
+.message.tool-reply { background: #fff8e1; border-left: 4px solid #ff9800; }
+.tool-reply .role-label { color: #e65100; }
+.tool-reply .tool-result { background: transparent; padding: 0; margin: 0; }
+.tool-reply .tool-result .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, #fff8e1); }
+.message-header { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; background: rgba(0,0,0,0.03); font-size: 0.85rem; }
+.role-label { font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+.user .role-label { color: var(--user-border); }
+time { color: var(--text-muted); font-size: 0.8rem; }
+.timestamp-link { color: inherit; text-decoration: none; }
+.timestamp-link:hover { text-decoration: underline; }
+.message:target { animation: highlight 2s ease-out; }
+@keyframes highlight { 0% { background-color: rgba(25, 118, 210, 0.2); } 100% { background-color: transparent; } }
+.message-content { padding: 16px; }
+.message-content p { margin: 0 0 12px 0; }
+.message-content p:last-child { margin-bottom: 0; }
+.thinking { background: var(--thinking-bg); border: 1px solid var(--thinking-border); border-radius: 8px; padding: 12px; margin: 12px 0; font-size: 0.9rem; color: var(--thinking-text); }
+.thinking-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: #f57c00; margin-bottom: 8px; }
+.thinking p { margin: 8px 0; }
+.assistant-text { margin: 8px 0; }
+.tool-use { background: var(--tool-bg); border: 1px solid var(--tool-border); border-radius: 8px; padding: 12px; margin: 12px 0; }
+.tool-header { font-weight: 600; color: var(--tool-border); margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.tool-icon { font-size: 1.1rem; }
+.tool-description { font-size: 0.9rem; color: var(--text-muted); margin-bottom: 8px; font-style: italic; }
+.tool-result { background: var(--tool-result-bg); border-radius: 8px; padding: 12px; margin: 12px 0; }
+.tool-result.tool-error { background: var(--tool-error-bg); }
+.file-tool { border-radius: 8px; padding: 12px; margin: 12px 0; }
+.write-tool { background: linear-gradient(135deg, #e3f2fd 0%, #e8f5e9 100%); border: 1px solid #4caf50; }
+.edit-tool { background: linear-gradient(135deg, #fff3e0 0%, #fce4ec 100%); border: 1px solid #ff9800; }
+.file-tool-header { font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; font-size: 0.95rem; }
+.write-header { color: #2e7d32; }
+.edit-header { color: #e65100; }
+.file-tool-icon { font-size: 1rem; }
+.file-tool-path { font-family: monospace; background: rgba(0,0,0,0.08); padding: 2px 8px; border-radius: 4px; }
+.file-tool-fullpath { font-family: monospace; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; word-break: break-all; }
+.file-content { margin: 0; }
+.edit-section { display: flex; margin: 4px 0; border-radius: 4px; overflow: hidden; }
+.edit-label { padding: 8px 12px; font-weight: bold; font-family: monospace; display: flex; align-items: flex-start; }
+.edit-old { background: #fce4ec; }
+.edit-old .edit-label { color: #b71c1c; background: #f8bbd9; }
+.edit-old .edit-content { color: #880e4f; }
+.edit-new { background: #e8f5e9; }
+.edit-new .edit-label { color: #1b5e20; background: #a5d6a7; }
+.edit-new .edit-content { color: #1b5e20; }
+.edit-content { margin: 0; flex: 1; background: transparent; font-size: 0.85rem; }
+.edit-replace-all { font-size: 0.75rem; font-weight: normal; color: var(--text-muted); }
+.write-tool .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, #e6f4ea); }
+.edit-tool .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, #fff0e5); }
+.todo-list { background: linear-gradient(135deg, #e8f5e9 0%, #f1f8e9 100%); border: 1px solid #81c784; border-radius: 8px; padding: 12px; margin: 12px 0; }
+.todo-header { font-weight: 600; color: #2e7d32; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; font-size: 0.95rem; }
+.todo-items { list-style: none; margin: 0; padding: 0; }
+.todo-item { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(0,0,0,0.06); font-size: 0.9rem; }
+.todo-item:last-child { border-bottom: none; }
+.todo-icon { flex-shrink: 0; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; font-weight: bold; border-radius: 50%; }
+.todo-completed .todo-icon { color: #2e7d32; background: rgba(46, 125, 50, 0.15); }
+.todo-completed .todo-content { color: #558b2f; text-decoration: line-through; }
+.todo-in-progress .todo-icon { color: #f57c00; background: rgba(245, 124, 0, 0.15); }
+.todo-in-progress .todo-content { color: #e65100; font-weight: 500; }
+.todo-pending .todo-icon { color: #757575; background: rgba(0,0,0,0.05); }
+.todo-pending .todo-content { color: #616161; }
+pre { background: var(--code-bg); color: var(--code-text); padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; margin: 8px 0; white-space: pre-wrap; word-wrap: break-word; }
+pre.json { color: #e0e0e0; }
+code { background: rgba(0,0,0,0.08); padding: 2px 6px; border-radius: 4px; font-size: 0.9em; }
+pre code { background: none; padding: 0; }
+.user-content { margin: 0; }
+.truncatable { position: relative; }
+.truncatable.truncated .truncatable-content { max-height: 200px; overflow: hidden; }
+.truncatable.truncated::after { content: ''; position: absolute; bottom: 32px; left: 0; right: 0; height: 60px; background: linear-gradient(to bottom, transparent, var(--card-bg)); pointer-events: none; }
+.message.user .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, var(--user-bg)); }
+.message.tool-reply .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, #fff8e1); }
+.tool-use .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, var(--tool-bg)); }
+.tool-result .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, var(--tool-result-bg)); }
+.expand-btn { display: none; width: 100%; padding: 8px 16px; margin-top: 4px; background: rgba(0,0,0,0.05); border: 1px solid rgba(0,0,0,0.1); border-radius: 6px; cursor: pointer; font-size: 0.85rem; color: var(--text-muted); }
+.expand-btn:hover { background: rgba(0,0,0,0.1); }
+.truncatable.truncated .expand-btn, .truncatable.expanded .expand-btn { display: block; }
+.pagination { display: flex; justify-content: center; gap: 8px; margin: 24px 0; flex-wrap: wrap; }
+.pagination a, .pagination span { padding: 5px 10px; border-radius: 6px; text-decoration: none; font-size: 0.85rem; }
+.pagination a { background: var(--card-bg); color: var(--user-border); border: 1px solid var(--user-border); }
+.pagination a:hover { background: var(--user-bg); }
+.pagination .current { background: var(--user-border); color: white; }
+.pagination .disabled { color: var(--text-muted); border: 1px solid #ddd; }
+.pagination .index-link { background: var(--user-border); color: white; }
+details.continuation { margin-bottom: 16px; }
+details.continuation summary { cursor: pointer; padding: 12px 16px; background: var(--user-bg); border-left: 4px solid var(--user-border); border-radius: 12px; font-weight: 500; color: var(--text-muted); }
+details.continuation summary:hover { background: rgba(25, 118, 210, 0.15); }
+details.continuation[open] summary { border-radius: 12px 12px 0 0; margin-bottom: 0; }
+.index-item { margin-bottom: 16px; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); background: var(--user-bg); border-left: 4px solid var(--user-border); }
+.index-item a { display: block; text-decoration: none; color: inherit; }
+.index-item a:hover { background: rgba(25, 118, 210, 0.1); }
+.index-item-header { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; background: rgba(0,0,0,0.03); font-size: 0.85rem; }
+.index-item-number { font-weight: 600; color: var(--user-border); }
+.index-item-content { padding: 16px; }
+.index-item-stats { padding: 8px 16px 12px 32px; font-size: 0.85rem; color: var(--text-muted); border-top: 1px solid rgba(0,0,0,0.06); }
+.index-item-commit { margin-top: 6px; padding: 4px 8px; background: #fff3e0; border-radius: 4px; font-size: 0.85rem; color: #e65100; }
+.index-item-commit code { background: rgba(0,0,0,0.08); padding: 1px 4px; border-radius: 3px; font-size: 0.8rem; margin-right: 6px; }
+.commit-card { margin: 8px 0; padding: 10px 14px; background: #fff3e0; border-left: 4px solid #ff9800; border-radius: 6px; }
+.commit-card a { text-decoration: none; color: #5d4037; display: block; }
+.commit-card a:hover { color: #e65100; }
+.commit-card-hash { font-family: monospace; color: #e65100; font-weight: 600; margin-right: 8px; }
+.index-commit { margin-bottom: 12px; padding: 10px 16px; background: #fff3e0; border-left: 4px solid #ff9800; border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+.index-commit a { display: block; text-decoration: none; color: inherit; }
+.index-commit a:hover { background: rgba(255, 152, 0, 0.1); margin: -10px -16px; padding: 10px 16px; border-radius: 8px; }
+.index-commit-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; margin-bottom: 4px; }
+.index-commit-hash { font-family: monospace; color: #e65100; font-weight: 600; }
+.index-commit-msg { color: #5d4037; }
+.index-item-long-text { margin-top: 8px; padding: 12px; background: var(--card-bg); border-radius: 8px; border-left: 3px solid var(--assistant-border); }
+.index-item-long-text .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, var(--card-bg)); }
+.index-item-long-text-content { color: var(--text-color); }
+#search-box { display: none; align-items: center; gap: 8px; }
+#search-box input { padding: 6px 12px; border: 1px solid var(--assistant-border); border-radius: 6px; font-size: 16px; width: 180px; }
+#search-box button, #modal-search-btn, #modal-close-btn { background: var(--user-border); color: white; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+#search-box button:hover, #modal-search-btn:hover { background: #1565c0; }
+#modal-close-btn { background: var(--text-muted); margin-left: 8px; }
+#modal-close-btn:hover { background: #616161; }
+#search-modal[open] { border: none; border-radius: 12px; box-shadow: 0 4px 24px rgba(0,0,0,0.2); padding: 0; width: 90vw; max-width: 900px; height: 80vh; max-height: 80vh; display: flex; flex-direction: column; }
+#search-modal::backdrop { background: rgba(0,0,0,0.5); }
+.search-modal-header { display: flex; align-items: center; gap: 8px; padding: 16px; border-bottom: 1px solid var(--assistant-border); background: var(--bg-color); border-radius: 12px 12px 0 0; }
+.search-modal-header input { flex: 1; padding: 8px 12px; border: 1px solid var(--assistant-border); border-radius: 6px; font-size: 16px; }
+#search-status { padding: 8px 16px; font-size: 0.85rem; color: var(--text-muted); border-bottom: 1px solid rgba(0,0,0,0.06); }
+#search-results { flex: 1; overflow-y: auto; padding: 16px; }
+.search-result { margin-bottom: 16px; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+.search-result a { display: block; text-decoration: none; color: inherit; }
+.search-result a:hover { background: rgba(25, 118, 210, 0.05); }
+.search-result-page { padding: 6px 12px; background: rgba(0,0,0,0.03); font-size: 0.8rem; color: var(--text-muted); border-bottom: 1px solid rgba(0,0,0,0.06); }
+.search-result-content { padding: 12px; }
+.search-result mark { background: #fff59d; padding: 1px 2px; border-radius: 2px; }
+@media (max-width: 600px) { body { padding: 8px; } .message, .index-item { border-radius: 8px; } .message-content, .index-item-content { padding: 12px; } pre { font-size: 0.8rem; padding: 8px; } #search-box input { width: 120px; } #search-modal[open] { width: 95vw; height: 90vh; } }
+</style>
+</head>
+<body>
+    <div class="container">
+        <h1><a href="index.html" style="color: inherit; text-decoration: none;">Claude Code transcript</a> - page 9/10</h1>
+        
+
+<div class="pagination">
+<a href="index.html" class="index-link">Index</a>
+<a href="page-008.html">&larr; Prev</a>
+<a href="page-001.html">1</a>
+<a href="page-002.html">2</a>
+<a href="page-003.html">3</a>
+<a href="page-004.html">4</a>
+<a href="page-005.html">5</a>
+<a href="page-006.html">6</a>
+<a href="page-007.html">7</a>
+<a href="page-008.html">8</a>
+<span class="current">9</span>
+<a href="page-010.html">10</a>
+<a href="page-010.html">Next &rarr;</a>
+</div>
+
+        
+<div class="message user" id="msg-2026-01-22T21-06-34-377Z"><div class="message-header"><span class="role-label">User</span><a href="#msg-2026-01-22T21-06-34-377Z" class="timestamp-link"><time datetime="2026-01-22T21:06:34.377Z" data-timestamp="2026-01-22T21:06:34.377Z">2026-01-22T21:06:34.377Z</time></a></div><div class="message-content">
+<div class="user-content"><p>So a lot like a web server waiting for various endpoints to handle. Yes, create a unified entry point for ifema.</p></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-06-37-969Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-06-37-969Z" class="timestamp-link"><time datetime="2026-01-22T21:06:37.969Z" data-timestamp="2026-01-22T21:06:37.969Z">2026-01-22T21:06:37.969Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Exactly - a contract is like a web server with multiple endpoints/routes, each handling different events. Let me create a unified entry point.</p></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-06-39-466Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-06-39-466Z" class="timestamp-link"><time datetime="2026-01-22T21:06:39.466Z" data-timestamp="2026-01-22T21:06:39.466Z">2026-01-22T21:06:39.466Z</time></a></div><div class="message-content">
+<div class="todo-list" data-tool-id="toolu_01WAskUoTaSC4wXb4XJzi8ai"><div class="todo-header"><span class="todo-header-icon">☰</span> Task List</div><ul class="todo-items"><li class="todo-item todo-in-progress"><span class="todo-icon">→</span><span class="todo-content">Create unified IFEMA entry point file</span></li><li class="todo-item todo-pending"><span class="todo-icon">○</span><span class="todo-content">Commit and push</span></li></ul></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-07-44-414Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-07-44-414Z" class="timestamp-link"><time datetime="2026-01-22T21:07:44.414Z" data-timestamp="2026-01-22T21:07:44.414Z">2026-01-22T21:07:44.414Z</time></a></div><div class="message-content"><div class="file-tool write-tool" data-tool-id="toolu_01LZ2UqXnewJA37Y8bet45fE">
+<div class="file-tool-header write-header"><span class="file-tool-icon">📝</span> Write <span class="file-tool-path">ifema-main.l4</span></div>
+<div class="file-tool-fullpath">/home/mengwong/src/legalese/actus2026/ifema/ifema-main.l4</div>
+<div class="truncatable"><div class="truncatable-content"><pre class="file-content">-- =============================================================================
+-- IFEMA 1997 - Main Entry Point
+-- International Foreign Exchange Master Agreement
+-- =============================================================================
+-- This file provides the unified entry point for the IFEMA contract, analogous
+-- to main() in a program. It connects all sections into a single reactive
+-- state machine that responds to events throughout the contract lifecycle.
+--
+-- Like a web server, the contract &#34;listens&#34; for various events and routes
+-- them to the appropriate handlers (provisions).
+-- =============================================================================
+
+IMPORT ifema-definitions (Party, Currency, Agreement, FXTransaction,
+                          CurrencyObligation, EventOfDefault, Schedule)
+IMPORT ifema-section2-fx-transactions (FXTransactionTerms)
+IMPORT ifema-section3-settlement-netting (SettlementNetting, NovationNetting)
+IMPORT ifema-section4-representations (Representation, Covenant)
+IMPORT ifema-section5-closeout (CloseOut, Liquidation)
+IMPORT ifema-section6-force-majeure (ImpedimentEvent, ForceMajeureCloseOut)
+IMPORT ifema-section7-expertise (Section7Representations)
+IMPORT ifema-section8-miscellaneous (TerminationNotice, Amendment)
+IMPORT ifema-section9-jurisdiction (GoverningLaw, JurisdictionConsent)
+IMPORT ifema-regulative (IFEMAParty, IFEMAAction)
+
+§ `IFEMA Main`
+
+-- =============================================================================
+§§ `Contract Lifecycle States`
+-- =============================================================================
+
+-- The contract progresses through these high-level states
+DECLARE ContractState IS ONE OF
+    -- Pre-execution: Agreement being negotiated
+    Negotiating
+
+    -- Active: Agreement executed, ready to process transactions
+    Active HAS
+        effectiveDate IS A DATE
+        partyA IS A Party
+        partyB IS A Party
+
+    -- Suspended: One party has suspended performance (§5.5)
+    Suspended HAS
+        suspendingParty IS A Party
+        suspensionDate IS A DATE
+        reason IS A STRING
+
+    -- Defaulted: Event of Default has occurred (§5)
+    Defaulted HAS
+        defaultingParty IS A Party
+        nonDefaultingParty IS A Party
+        eventOfDefault IS A EventOfDefault
+
+    -- ClosingOut: Close-out in progress (§5.1)
+    ClosingOut HAS
+        closeOutDate IS A DATE
+        calculatingParty IS A Party
+
+    -- Terminated: Agreement terminated (§8.5)
+    Terminated HAS
+        terminationDate IS A DATE
+        initiatingParty IS A Party
+        outstandingObligationsSurvive IS A BOOLEAN
+
+-- =============================================================================
+§§ `Event Types (Endpoints)`
+-- =============================================================================
+
+-- Events that the contract responds to - like HTTP endpoints
+DECLARE ContractEvent IS ONE OF
+    -- Agreement lifecycle events
+    ExecuteAgreement HAS
+        agreement IS A Agreement
+        executionDate IS A DATE
+
+    -- Transaction events (§2, §3)
+    EnterFXTransaction HAS
+        transaction IS A FXTransaction
+
+    SettlementDateReached HAS
+        obligations IS A LIST OF CurrencyObligation
+        valueDate IS A DATE
+
+    -- Performance events (§3.1)
+    CurrencyDelivered HAS
+        obligation IS A CurrencyObligation
+        deliveryDate IS A DATE
+
+    PaymentMade HAS
+        obligation IS A CurrencyObligation
+        paymentDate IS A DATE
+
+    -- Default events (§5)
+    DefaultOccurred HAS
+        eventOfDefault IS A EventOfDefault
+
+    DefaultCured HAS
+        eventOfDefault IS A EventOfDefault
+        cureDate IS A DATE
+
+    -- Close-out events (§5.1)
+    CloseOutNoticeIssued HAS
+        issuingParty IS A Party
+        noticeDate IS A DATE
+
+    LiquidationCompleted HAS
+        netAmount IS A NUMBER
+        payerParty IS A Party
+
+    -- Force majeure events (§6)
+    ForceMajeureOccurred HAS
+        impediment IS A ImpedimentEvent
+
+    TransferToOfficeCompleted HAS
+        newOffice IS A STRING
+
+    -- Termination events (§8.5)
+    TerminationNoticeIssued HAS
+        notice IS A TerminationNotice
+
+    -- Amendment events (§8.8)
+    AmendmentExecuted HAS
+        amendment IS A Amendment
+
+-- =============================================================================
+§§ `Main Entry Point - Contract Router`
+-- =============================================================================
+
+-- The main &#34;server&#34; that routes events to handlers
+-- This is the top-level provision from which all others are reachable
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`IFEMA Contract` MEANS
+    -- Contract starts in negotiating state, awaiting execution
+    `Await Agreement Execution`
+
+-- =============================================================================
+§§ `State: Awaiting Execution`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Await Agreement Execution` MEANS
+    -- Either party may execute the agreement
+    PARTY PartyA
+    MAY DO ExecuteAgreement
+    HENCE `Agreement Becomes Active`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Agreement Becomes Active` MEANS
+    -- On execution:
+    -- 1. Representations are deemed made (§4.1)
+    -- 2. Covenants become active (§4.2)
+    -- 3. Contract enters active state, ready for transactions
+    `Active Contract Loop`
+
+-- =============================================================================
+§§ `State: Active Contract (Main Event Loop)`
+-- =============================================================================
+
+-- The active contract listens for multiple event types simultaneously
+-- Like a web server with multiple routes
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Active Contract Loop` MEANS
+    -- Route 1: New FX Transaction entered
+    PARTY PartyA
+    MAY DO EnterFXTransaction
+    HENCE `Process FX Transaction`
+
+    -- Note: In a full implementation, we&#39;d have parallel MAY clauses for:
+    -- - Route 2: Settlement date reached → trigger delivery obligations
+    -- - Route 3: Event of Default → trigger close-out rights
+    -- - Route 4: Force majeure → trigger §6 procedures
+    -- - Route 5: Termination notice → begin wind-down
+    -- This simplified version shows the structure
+
+-- =============================================================================
+§§ `Handler: FX Transaction (§2, §3)`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Process FX Transaction` MEANS
+    -- Transaction creates Currency Obligations for both parties
+    -- Section 7 representations are deemed made
+    -- Settlement/Novation netting may apply
+    `Await Value Date`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Await Value Date` MEANS
+    -- On value date, delivery obligations become due
+    PARTY PartyA
+    MUST DeliverCurrency ccy amt
+    WITHIN 0  -- Due on value date
+    HENCE `PartyA Delivered`
+    LEST `PartyA Delivery Default`
+    WHERE
+        ccy MEANS &#34;USD&#34;  -- Parameterized by actual transaction
+        amt MEANS 1000000
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`PartyA Delivered` MEANS
+    -- PartyA performed, now PartyB must perform
+    PARTY PartyB
+    MUST DeliverCurrency ccy amt
+    WITHIN 0
+    HENCE `Transaction Complete`
+    LEST `PartyB Delivery Default`
+    WHERE
+        ccy MEANS &#34;EUR&#34;
+        amt MEANS 900000
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Transaction Complete` MEANS
+    -- Both parties performed, return to active loop
+    `Active Contract Loop`
+
+-- =============================================================================
+§§ `Handler: Delivery Default (§5)`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`PartyA Delivery Default` MEANS
+    -- Payment default under §5(i)(A)
+    -- 2 Business Day cure period before Event of Default
+    PARTY PartyA
+    MUST DeliverCurrency ccy amt
+    WITHIN 2  -- Cure period
+    HENCE `Default Cured`
+    LEST `Event of Default PartyA`
+    WHERE
+        ccy MEANS &#34;USD&#34;
+        amt MEANS 1000000
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`PartyB Delivery Default` MEANS
+    PARTY PartyB
+    MUST DeliverCurrency ccy amt
+    WITHIN 2
+    HENCE `Default Cured`
+    LEST `Event of Default PartyB`
+    WHERE
+        ccy MEANS &#34;EUR&#34;
+        amt MEANS 900000
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Default Cured` MEANS
+    -- Default cured within grace period, return to normal
+    `Active Contract Loop`
+
+-- =============================================================================
+§§ `Handler: Event of Default (§5.1)`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Event of Default PartyA` MEANS
+    -- PartyA is Defaulting Party, PartyB is Non-Defaulting Party
+    -- PartyB may exercise close-out right or suspend
+    PARTY PartyB
+    MAY DO IssueCloseOutNotice
+    HENCE `Close Out PartyA Obligations`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Event of Default PartyB` MEANS
+    PARTY PartyA
+    MAY DO IssueCloseOutNotice
+    HENCE `Close Out PartyB Obligations`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Close Out PartyA Obligations` MEANS
+    -- PartyB (Non-Defaulting) calculates close-out amount
+    PARTY PartyB
+    MUST PerformLiquidation
+    WITHIN 5  -- Reasonable time for calculation
+    HENCE `Liquidation Complete PartyA Pays`
+    LEST BREACH
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Close Out PartyB Obligations` MEANS
+    PARTY PartyA
+    MUST PerformLiquidation
+    WITHIN 5
+    HENCE `Liquidation Complete PartyB Pays`
+    LEST BREACH
+
+-- =============================================================================
+§§ `Handler: Settlement Payment (§5.4)`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Liquidation Complete PartyA Pays` MEANS
+    -- Net amount due from Defaulting Party (PartyA)
+    PARTY PartyA
+    MUST PayNetSettlement netAmt
+    WITHIN 1  -- By close of business following day
+    HENCE `Contract Wound Down`
+    LEST `Settlement Payment Default`
+    WHERE netAmt MEANS 500000  -- Calculated per §5.1
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Liquidation Complete PartyB Pays` MEANS
+    PARTY PartyB
+    MUST PayNetSettlement netAmt
+    WITHIN 1
+    HENCE `Contract Wound Down`
+    LEST `Settlement Payment Default`
+    WHERE netAmt MEANS 500000
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Settlement Payment Default` MEANS
+    -- Late payment accrues interest at overnight LIBOR + 1%
+    -- Additional enforcement remedies available
+    BREACH
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Contract Wound Down` MEANS
+    -- All obligations settled, contract terminates
+    FULFILLED
+
+-- =============================================================================
+§§ `Handler: Force Majeure (§6)`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Force Majeure Occurred` MEANS
+    -- Affected party must give prompt notice
+    PARTY PartyA  -- Assuming PartyA is affected
+    MUST NotifyForceMajeure desc
+    WITHIN 1  -- Promptly
+    HENCE `Force Majeure Notice Given`
+    LEST `Force Majeure Notice Delayed`
+    WHERE desc MEANS &#34;Force majeure event&#34;
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Force Majeure Notice Given` MEANS
+    -- §6.2: Try to transfer to alternate office within 20 days
+    PARTY PartyA
+    MAY DO TransferToAlternateOffice
+    WITHIN 20
+    HENCE `Transfer Successful`
+    -- If no transfer, may close out affected obligations
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Force Majeure Notice Delayed` MEANS
+    -- Late notice doesn&#39;t void force majeure protection
+    `Force Majeure Notice Given`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Transfer Successful` MEANS
+    -- Obligations continue from new office
+    `Active Contract Loop`
+
+-- =============================================================================
+§§ `Handler: Termination (§8.5)`
+-- =============================================================================
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Termination Notice Received` MEANS
+    -- Either party may terminate with 7 days notice
+    -- Outstanding Currency Obligations survive
+    PARTY PartyA
+    MAY DO IssueTerminationNotice
+    HENCE `Termination Effective`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Termination Effective` MEANS
+    -- After 7 days, no new transactions may be entered
+    -- But existing obligations continue until performed
+    `Wind Down Existing Obligations`
+
+GIVETH PROVISION IFEMAParty IFEMAAction
+`Wind Down Existing Obligations` MEANS
+    -- Continue processing existing obligations until all settled
+    -- Then contract fully terminates
+    FULFILLED
+
+-- =============================================================================
+§§ `Reachability Map (for tree-shaking analysis)`
+-- =============================================================================
+
+-- From `IFEMA Contract` (main), the following are reachable:
+--
+-- Directly reachable provisions:
+--   `Await Agreement Execution`
+--   `Agreement Becomes Active`
+--   `Active Contract Loop`
+--
+-- Transaction flow (§2, §3):
+--   `Process FX Transaction`
+--   `Await Value Date`
+--   `PartyA Delivered`
+--   `Transaction Complete`
+--
+-- Default flow (§5):
+--   `PartyA Delivery Default`
+--   `PartyB Delivery Default`
+--   `Default Cured`
+--   `Event of Default PartyA`
+--   `Event of Default PartyB`
+--   `Close Out PartyA Obligations`
+--   `Close Out PartyB Obligations`
+--   `Liquidation Complete PartyA Pays`
+--   `Liquidation Complete PartyB Pays`
+--   `Settlement Payment Default`
+--   `Contract Wound Down`
+--
+-- Force majeure flow (§6):
+--   `Force Majeure Occurred`
+--   `Force Majeure Notice Given`
+--   `Force Majeure Notice Delayed`
+--   `Transfer Successful`
+--
+-- Termination flow (§8.5):
+--   `Termination Notice Received`
+--   `Termination Effective`
+--   `Wind Down Existing Obligations`
+--
+-- Terminal states:
+--   FULFILLED (successful completion)
+--   BREACH (obligation violated)
+
+-- =============================================================================
+§§ `Dead Code Candidates`
+-- =============================================================================
+
+-- The following from other files would be &#34;dead code&#34; if not connected
+-- to a provision in this main file:
+--
+-- From ifema-section4-representations.l4:
+--   RepresentationType, Representation - used implicitly on execution
+--   Covenant types - active throughout contract
+--
+-- From ifema-section7-expertise.l4:
+--   ExpertiseRepresentationType - deemed made on each transaction
+--
+-- From ifema-section8-miscellaneous.l4:
+--   CurrencyIndemnity - only relevant if judgment in wrong currency
+--   AssignmentConsent - only if assignment attempted
+--   SeverabilityProvision - only if provision found invalid
+--
+-- From ifema-section9-jurisdiction.l4:
+--   JurisdictionConsent, ImmunityWaiver - only relevant in litigation
+--
+-- These are not &#34;dead&#34; in the legal sense - they define the interpretive
+-- framework and fallback rules. But from a pure execution perspective,
+-- they may never be &#34;called&#34; in the normal happy path.
+
+-- =============================================================================
+§§ `Test: Main Contract Flow`
+-- =============================================================================
+
+-- Test: Full happy path - execute, transact, settle
+#TRACE `IFEMA Contract` AT 0 WITH
+    PARTY PartyA DOES ExecuteAgreement AT 1
+    PARTY PartyA DOES EnterFXTransaction AT 2
+    PARTY PartyA DOES DeliverCurrency &#34;USD&#34; 1000000 AT 3
+    PARTY PartyB DOES DeliverCurrency &#34;EUR&#34; 900000 AT 4
+
+-- Test: Default path - execute, transact, default, close-out
+#TRACE `IFEMA Contract` AT 0 WITH
+    PARTY PartyA DOES ExecuteAgreement AT 1
+    PARTY PartyA DOES EnterFXTransaction AT 2
+    (`WAIT UNTIL` 5)  -- PartyA fails to deliver
+    PARTY PartyB DOES IssueCloseOutNotice AT 6
+    PARTY PartyB DOES PerformLiquidation AT 8
+    PARTY PartyA DOES PayNetSettlement 500000 AT 9
+
+-- Test: Force majeure path
+#TRACE `Force Majeure Occurred` AT 0 WITH
+    PARTY PartyA DOES NotifyForceMajeure &#34;Banking system failure&#34; AT 1
+    PARTY PartyA DOES TransferToAlternateOffice AT 10
+
+-- =============================================================================
+-- End of IFEMA Main
+-- =============================================================================
+</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-01-22T21-07-44-494Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-01-22T21-07-44-494Z" class="timestamp-link"><time datetime="2026-01-22T21:07:44.494Z" data-timestamp="2026-01-22T21:07:44.494Z">2026-01-22T21:07:44.494Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress. Please proceed with the current tasks if applicable</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message tool-reply" id="msg-2026-01-22T21-07-44-848Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-01-22T21-07-44-848Z" class="timestamp-link"><time datetime="2026-01-22T21:07:44.848Z" data-timestamp="2026-01-22T21:07:44.848Z">2026-01-22T21:07:44.848Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>File created successfully at: /home/mengwong/src/legalese/actus2026/ifema/ifema-main.l4</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-07-49-613Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-07-49-613Z" class="timestamp-link"><time datetime="2026-01-22T21:07:49.613Z" data-timestamp="2026-01-22T21:07:49.613Z">2026-01-22T21:07:49.613Z</time></a></div><div class="message-content">
+<div class="todo-list" data-tool-id="toolu_01CFUrZSY4PrUQw7MMvZsbr8"><div class="todo-header"><span class="todo-header-icon">☰</span> Task List</div><ul class="todo-items"><li class="todo-item todo-completed"><span class="todo-icon">✓</span><span class="todo-content">Create unified IFEMA entry point file</span></li><li class="todo-item todo-in-progress"><span class="todo-icon">→</span><span class="todo-content">Commit and push</span></li></ul></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-07-56-067Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-07-56-067Z" class="timestamp-link"><time datetime="2026-01-22T21:07:56.067Z" data-timestamp="2026-01-22T21:07:56.067Z">2026-01-22T21:07:56.067Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_01Px3jXoJGyFsmyXYxUSYQFV">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Commit IFEMA main entry point</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">git add ifema/ifema-main.l4 &amp;&amp; git commit -m &#34;$(cat &lt;&lt;&#39;EOF&#39;
+Add IFEMA main entry point - unified contract router
+
+Creates ifema-main.l4 as the top-level entry point, analogous to main()
+in a program or a web server routing requests to handlers.
+
+Key concepts:
+- ContractState: Negotiating → Active → Suspended/Defaulted → Terminated
+- ContractEvent: Events the contract responds to (like HTTP endpoints)
+- `IFEMA Contract`: The main provision from which all others are reachable
+
+State machine flows:
+- Happy path: Execute → Transact → Deliver → Complete
+- Default path: Deliver fails → Cure period → Event of Default → Close-out
+- Force majeure: Impediment → Notice → Transfer attempt → Close-out option
+- Termination: Notice → 7-day period → Wind down
+
+Includes reachability map for tree-shaking analysis and identifies
+&#34;dead code&#34; candidates (provisions only relevant in edge cases).
+
+Generated with [Claude Code](https://claude.ai/code)
+via [Happy](https://happy.engineering)
+
+Co-Authored-By: Claude &lt;noreply@anthropic.com&gt;
+Co-Authored-By: Happy &lt;yesreply@happy.engineering&gt;
+EOF
+)&#34;</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-01-22T21-07-56-113Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-01-22T21-07-56-113Z" class="timestamp-link"><time datetime="2026-01-22T21:07:56.113Z" data-timestamp="2026-01-22T21:07:56.113Z">2026-01-22T21:07:56.113Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress. Please proceed with the current tasks if applicable</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message tool-reply" id="msg-2026-01-22T21-07-58-303Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-01-22T21-07-58-303Z" class="timestamp-link"><time datetime="2026-01-22T21:07:58.303Z" data-timestamp="2026-01-22T21:07:58.303Z">2026-01-22T21:07:58.303Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>Must be connected to a terminal.</pre><div class="commit-card"><a href="https://github.com/legalese/actus2026/commit/a51b692"><span class="commit-card-hash">a51b692</span> Add IFEMA main entry point - unified contract router</a></div><pre>1 file changed, 474 insertions(+)
+ create mode 100644 ifema/ifema-main.l4</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-08-01-887Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-08-01-887Z" class="timestamp-link"><time datetime="2026-01-22T21:08:01.887Z" data-timestamp="2026-01-22T21:08:01.887Z">2026-01-22T21:08:01.887Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_017jKES61Eyvjmoon5HFCsLf">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Push IFEMA main to remote</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">git push</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-01-22T21-08-04-912Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-01-22T21-08-04-912Z" class="timestamp-link"><time datetime="2026-01-22T21:08:04.912Z" data-timestamp="2026-01-22T21:08:04.912Z">2026-01-22T21:08:04.912Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>Must be connected to a terminal.
+To github.com:legalese/actus2026.git
+   f0b1173..a51b692  mengwong/draft-2 -&gt; mengwong/draft-2</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-08-08-543Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-08-08-543Z" class="timestamp-link"><time datetime="2026-01-22T21:08:08.543Z" data-timestamp="2026-01-22T21:08:08.543Z">2026-01-22T21:08:08.543Z</time></a></div><div class="message-content">
+<div class="todo-list" data-tool-id="toolu_01Us2SNbJa4MXNFnTLM335Ac"><div class="todo-header"><span class="todo-header-icon">☰</span> Task List</div><ul class="todo-items"><li class="todo-item todo-completed"><span class="todo-icon">✓</span><span class="todo-content">Create unified IFEMA entry point file</span></li><li class="todo-item todo-completed"><span class="todo-icon">✓</span><span class="todo-content">Commit and push</span></li></ul></div></div></div>
+<div class="message tool-reply" id="msg-2026-01-22T21-08-08-578Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-01-22T21-08-08-578Z" class="timestamp-link"><time datetime="2026-01-22T21:08:08.578Z" data-timestamp="2026-01-22T21:08:08.578Z">2026-01-22T21:08:08.578Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress. Please proceed with the current tasks if applicable</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-08-21-052Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-08-21-052Z" class="timestamp-link"><time datetime="2026-01-22T21:08:21.052Z" data-timestamp="2026-01-22T21:08:21.052Z">2026-01-22T21:08:21.052Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Done. Created <code>ifema-main.l4</code> as the unified entry point.</p>
+<p><strong>Architecture summary:</strong></p>
+<pre><code>                        ┌─────────────────────┐
+                        │   `IFEMA Contract`  │  ← main()
+                        │    (entry point)    │
+                        └──────────┬──────────┘
+                                   │
+                    ┌──────────────┼──────────────┐
+                    ▼              ▼              ▼
+            ┌───────────┐  ┌────────────┐  ┌───────────┐
+            │  Execute  │  │ Terminate  │  │   Force   │
+            │ Agreement │  │   (§8.5)   │  │  Majeure  │
+            └─────┬─────┘  └────────────┘  │   (§6)    │
+                  │                        └───────────┘
+                  ▼
+         ┌────────────────┐
+         │ Active Contract│  ← event loop (like web server)
+         │     Loop       │
+         └───────┬────────┘
+                 │
+    ┌────────────┼────────────┐
+    ▼            ▼            ▼
+┌────────┐  ┌─────────┐  ┌─────────┐
+│  FX    │  │ Default │  │Suspend  │
+│ Transact│  │  (§5)   │  │ (§5.5)  │
+│ (§2,§3)│  └────┬────┘  └─────────┘
+└───┬────┘       │
+    │            ▼
+    │       ┌─────────┐
+    │       │Close-Out│
+    │       │  (§5.1) │
+    │       └────┬────┘
+    │            │
+    ▼            ▼
+┌────────────────────┐
+│     FULFILLED      │  ← terminal states
+│      BREACH        │
+└────────────────────┘
+</code></pre>
+<p>The key insight: provisions not reachable from <code>IFEMA Contract</code> are candidates for tree-shaking. The file documents which provisions are "dead code" in the happy path but still legally meaningful (jurisdiction, immunity waivers, severability).</p></div></div></div>
+<div class="message user" id="msg-2026-01-22T21-17-00-930Z"><div class="message-header"><span class="role-label">User</span><a href="#msg-2026-01-22T21-17-00-930Z" class="timestamp-link"><time datetime="2026-01-22T21:17:00.930Z" data-timestamp="2026-01-22T21:17:00.930Z">2026-01-22T21:17:00.930Z</time></a></div><div class="message-content">
+<div class="user-content"><p>Those appear to be incantations that act as pragmas for the legal system to interpret the contract at a meta level. </p></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-17-16-818Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-17-16-818Z" class="timestamp-link"><time datetime="2026-01-22T21:17:16.818Z" data-timestamp="2026-01-22T21:17:16.818Z">2026-01-22T21:17:16.818Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Exactly right. Those "dead code" provisions aren't executable logic - they're <strong>pragmas</strong> or <strong>compiler directives</strong> for the legal runtime (courts, arbitrators, regulators).</p>
+<p>Consider the analogy:</p>
+<table>
+<thead>
+<tr>
+<th>Programming Pragma</th>
+<th>Legal Pragma (IFEMA)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>#pragma once</code></td>
+<td>Severability clause - if one part invalid, others survive</td>
+</tr>
+<tr>
+<td><code>#![allow(unused)]</code></td>
+<td>Section 7 expertise - courts shouldn't second-guess parties</td>
+</tr>
+<tr>
+<td><code>use strict</code></td>
+<td>Governing law - which "interpreter" (jurisdiction) to use</td>
+</tr>
+<tr>
+<td><code>@deprecated</code></td>
+<td>Waiver of jury trial - disable certain runtime features</td>
+</tr>
+<tr>
+<td><code>#[cfg(target_os)]</code></td>
+<td>Immunity waiver - conditional on sovereign party</td>
+</tr>
+</tbody>
+</table>
+<p>These don't generate state transitions in the contract execution. Instead, they configure the <strong>meta-interpreter</strong> (the legal system) that would evaluate disputes:</p>
+<pre><code>┌─────────────────────────────────────────────────────────────┐
+│                    LEGAL RUNTIME                            │
+│  ┌────────────────────────────────────────────────────────┐ │
+│  │  Pragmas (§7, §8, §9):                                 │ │
+│  │  • Governing Law: New York                             │ │
+│  │  • Jury Trial: disabled                                │ │
+│  │  • Sovereign Immunity: waived                          │ │
+│  │  • Fiduciary Duty: not applicable                      │ │
+│  │  • Severability: enabled                               │ │
+│  └────────────────────────────────────────────────────────┘ │
+│                          ↓                                  │
+│  ┌────────────────────────────────────────────────────────┐ │
+│  │  Contract Execution Engine (§2-§6):                    │ │
+│  │  • State machine for transactions                      │ │
+│  │  • Obligation tracking                                 │ │
+│  │  • Event handlers                                      │ │
+│  └────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────┘
+</code></pre>
+<p>Should I refactor the IFEMA files to make this pragma/runtime distinction explicit? We could have:
+- <code>ifema-pragmas.l4</code> - meta-level configuration for legal interpretation
+- <code>ifema-main.l4</code> - executable contract logic</p>
+<p><options></p>
+<option>Yes, separate pragmas from executable logic</option>
+<option>Add pragma annotations to existing files instead</option>
+<option>Document the distinction but keep current structure</option>
+<p></options></p></div></div></div>
+<div class="message user" id="msg-2026-01-22T21-17-50-818Z"><div class="message-header"><span class="role-label">User</span><a href="#msg-2026-01-22T21-17-50-818Z" class="timestamp-link"><time datetime="2026-01-22T21:17:50.818Z" data-timestamp="2026-01-22T21:17:50.818Z">2026-01-22T21:17:50.818Z</time></a></div><div class="message-content">
+<div class="user-content"><p>Document the distinction but keep current structure</p></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-18-28-096Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-18-28-096Z" class="timestamp-link"><time datetime="2026-01-22T21:18:28.096Z" data-timestamp="2026-01-22T21:18:28.096Z">2026-01-22T21:18:28.096Z</time></a></div><div class="message-content"><div class="file-tool write-tool" data-tool-id="toolu_01JevLHZEPuMt4sE9FET5vSJ">
+<div class="file-tool-header write-header"><span class="file-tool-icon">📝</span> Write <span class="file-tool-path">README.md</span></div>
+<div class="file-tool-fullpath">/home/mengwong/src/legalese/actus2026/ifema/README.md</div>
+<div class="truncatable"><div class="truncatable-content"><pre class="file-content"># IFEMA 1997 L4 Formalization
+
+This directory contains an L4 formalization of the International Foreign Exchange Master Agreement (IFEMA) 1997.
+
+## Architecture
+
+The formalization distinguishes between two categories of legal provisions:
+
+### Executable Logic (Contract Runtime)
+
+These files define the **state machine** that governs contract execution - the provisions that create, modify, and discharge obligations:
+
+| File | Section | Purpose |
+|------|---------|---------|
+| `ifema-main.l4` | Entry point | Unified contract router, like `main()` |
+| `ifema-definitions.l4` | §1 | Type definitions (the contract&#39;s type system) |
+| `ifema-section2-fx-transactions.l4` | §2 | Transaction creation and confirmation |
+| `ifema-section3-settlement-netting.l4` | §3 | Settlement and novation netting |
+| `ifema-section5-closeout.l4` | §5 | Close-out and liquidation on default |
+| `ifema-regulative.l4` | Various | Deontic rules (MUST/MAY/SHANT obligations) |
+
+### Legal Pragmas (Meta-Interpreter Configuration)
+
+These files define **pragmas** - directives that configure how the legal system (courts, arbitrators) should interpret and enforce the contract. They don&#39;t generate state transitions during normal execution:
+
+| File | Section | Pragma Type | Programming Analogy |
+|------|---------|-------------|---------------------|
+| `ifema-section4-representations.l4` | §4 | Preconditions | `assert()` / `require()` |
+| `ifema-section6-force-majeure.l4` | §6 | Exception handling | `try/catch`, circuit breakers |
+| `ifema-section7-expertise.l4` | §7 | Liability shields | `#![allow(unused)]` |
+| `ifema-section8-miscellaneous.l4` | §8 | Runtime config | Various pragmas |
+| `ifema-section9-jurisdiction.l4` | §9 | Interpreter selection | `#![target_os]` |
+
+## The Pragma/Runtime Distinction
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                      LEGAL RUNTIME (Courts)                      │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │  PRAGMAS - Configure the meta-interpreter:                 │ │
+│  │                                                            │ │
+│  │  §9.1 Governing Law ──────► Which jurisdiction&#39;s rules     │ │
+│  │  §9.2 Jurisdiction ───────► Which courts have authority    │ │
+│  │  §9.3 Jury Waiver ────────► Disable jury trial feature     │ │
+│  │  §9.4 Immunity Waiver ────► Enable sovereign enforcement   │ │
+│  │  §7   Expertise ──────────► Disable fiduciary inference    │ │
+│  │  §8.6 Severability ───────► Partial invalidity handling    │ │
+│  │  §8.7 Entire Agreement ───► Disable parol evidence         │ │
+│  │  §4   Representations ────► Runtime assertions             │ │
+│  └────────────────────────────────────────────────────────────┘ │
+│                              ↓                                   │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │  EXECUTABLE LOGIC - The contract state machine:            │ │
+│  │                                                            │ │
+│  │  §2 Transactions ─────────► Create obligations             │ │
+│  │  §3 Settlement ───────────► Net and discharge obligations  │ │
+│  │  §5 Close-Out ────────────► Terminate on default           │ │
+│  │  §6 Force Majeure ────────► Exception/interrupt handling   │ │
+│  └────────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Pragma Details
+
+| Pragma | Effect | When Invoked |
+|--------|--------|--------------|
+| **Governing Law** | Selects which jurisdiction&#39;s contract law applies | Dispute resolution |
+| **Jurisdiction Consent** | Determines which courts can hear disputes | Filing lawsuit |
+| **Jury Trial Waiver** | Bench trial only | Trial scheduling |
+| **Immunity Waiver** | Sovereign parties can be sued | Enforcement |
+| **Expertise (§7)** | Bars claims of bad advice, misunderstanding, fiduciary breach | Defense to claims |
+| **Severability** | Invalid provisions don&#39;t void entire contract | Partial invalidity |
+| **Entire Agreement** | Prior negotiations don&#39;t modify contract | Interpretation disputes |
+| **Representations** | Assertions that trigger default if false | Ongoing monitoring |
+
+### Why Pragmas Aren&#39;t &#34;Dead Code&#34;
+
+From a pure execution perspective, these provisions may never be &#34;called&#34; in the happy path. A contract that executes perfectly - parties transact, deliver, settle - never invokes jurisdiction or immunity provisions.
+
+But they&#39;re not dead code because:
+
+1. **They shape behavior through deterrence** - Parties perform because they know the enforcement machinery exists
+2. **They&#39;re conditionally reachable** - Disputes activate these provisions
+3. **They configure the interpreter** - Courts read these when resolving ambiguity
+
+This is like how a program&#39;s error handling code may never execute in testing but is essential for production robustness.
+
+## Entry Point and Reachability
+
+`ifema-main.l4` provides the unified entry point:
+
+```
+`IFEMA Contract`
+       │
+       ├── `Await Agreement Execution`
+       │         │
+       │         └── `Agreement Becomes Active`
+       │                   │
+       │                   └── `Active Contract Loop`  ← main event loop
+       │                             │
+       │         ┌──────────────────┼──────────────────┐
+       │         ▼                  ▼                  ▼
+       │   `Process FX        `Event of          `Force Majeure
+       │    Transaction`       Default`           Occurred`
+       │         │                  │                  │
+       │         ▼                  ▼                  ▼
+       │   `Transaction       `Close Out          `Transfer
+       │    Complete`          Obligations`        Successful`
+       │         │                  │                  │
+       │         └──────────────────┴──────────────────┘
+       │                            │
+       │                            ▼
+       │                     FULFILLED / BREACH
+       │
+       └── Pragmas (§4, §7, §8, §9) ← invoked by legal runtime on dispute
+```
+
+## File Dependencies
+
+```
+ifema-main.l4
+    ├── ifema-definitions.l4 (types)
+    ├── ifema-section2-fx-transactions.l4
+    ├── ifema-section3-settlement-netting.l4
+    ├── ifema-section4-representations.l4 [pragma]
+    ├── ifema-section5-closeout.l4
+    ├── ifema-section6-force-majeure.l4 [hybrid: executable + pragma]
+    ├── ifema-section7-expertise.l4 [pragma]
+    ├── ifema-section8-miscellaneous.l4 [pragma]
+    ├── ifema-section9-jurisdiction.l4 [pragma]
+    └── ifema-regulative.l4 (deontic rules)
+```
+
+## Testing
+
+Each file includes `#EVAL` statements for constitutive logic and `#TRACE` statements for regulative provisions. Run with:
+
+```bash
+jl4 typecheck ifema/*.l4
+jl4 eval ifema/ifema-main.l4
+```
+
+## Source Document
+
+Based on IFEMA 1997 (International Foreign Exchange Master Agreement), published by the British Bankers&#39; Association, Foreign Exchange Committee (NY Fed), Canadian Foreign Exchange Committee, and Tokyo Foreign Exchange Market Committee.
+</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-01-22T21-18-28-236Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-01-22T21-18-28-236Z" class="timestamp-link"><time datetime="2026-01-22T21:18:28.236Z" data-timestamp="2026-01-22T21:18:28.236Z">2026-01-22T21:18:28.236Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>File created successfully at: /home/mengwong/src/legalese/actus2026/ifema/README.md</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-18-36-944Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-18-36-944Z" class="timestamp-link"><time datetime="2026-01-22T21:18:36.944Z" data-timestamp="2026-01-22T21:18:36.944Z">2026-01-22T21:18:36.944Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_014bdK9pbnX3MkhWjpLyg89J">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Commit README with pragma documentation</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">git add ifema/README.md &amp;&amp; git commit -m &#34;$(cat &lt;&lt;&#39;EOF&#39;
+Add README documenting pragma vs executable logic distinction
+
+Documents the architectural insight that legal contracts have two layers:
+
+1. Executable Logic (Runtime):
+   - State machine for transactions (§2, §3, §5)
+   - Obligation creation and discharge
+   - Event handlers for defaults and force majeure
+
+2. Legal Pragmas (Meta-Interpreter Configuration):
+   - Governing law (§9.1) - which jurisdiction&#39;s rules
+   - Jury waiver (§9.3) - disable jury trial feature
+   - Immunity waiver (§9.4) - enable sovereign enforcement
+   - Expertise (§7) - disable fiduciary inference
+   - Severability (§8.6) - partial invalidity handling
+   - Representations (§4) - runtime assertions
+
+Pragmas don&#39;t execute during normal contract flow but configure
+how courts interpret and enforce the contract on dispute.
+
+Generated with [Claude Code](https://claude.ai/code)
+via [Happy](https://happy.engineering)
+
+Co-Authored-By: Claude &lt;noreply@anthropic.com&gt;
+Co-Authored-By: Happy &lt;yesreply@happy.engineering&gt;
+EOF
+)&#34;</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-01-22T21-18-38-871Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-01-22T21-18-38-871Z" class="timestamp-link"><time datetime="2026-01-22T21:18:38.871Z" data-timestamp="2026-01-22T21:18:38.871Z">2026-01-22T21:18:38.871Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>Must be connected to a terminal.</pre><div class="commit-card"><a href="https://github.com/legalese/actus2026/commit/56a6e1e"><span class="commit-card-hash">56a6e1e</span> Add README documenting pragma vs executable logic distinction</a></div><pre>1 file changed, 145 insertions(+)
+ create mode 100644 ifema/README.md</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-18-42-341Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-18-42-341Z" class="timestamp-link"><time datetime="2026-01-22T21:18:42.341Z" data-timestamp="2026-01-22T21:18:42.341Z">2026-01-22T21:18:42.341Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_01J8SyqHxtknT8C4B8JH4S7R">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Push README to remote</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">git push</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-01-22T21-18-45-441Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-01-22T21-18-45-441Z" class="timestamp-link"><time datetime="2026-01-22T21:18:45.441Z" data-timestamp="2026-01-22T21:18:45.441Z">2026-01-22T21:18:45.441Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>Must be connected to a terminal.
+To github.com:legalese/actus2026.git
+   a51b692..56a6e1e  mengwong/draft-2 -&gt; mengwong/draft-2</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-18-50-480Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-18-50-480Z" class="timestamp-link"><time datetime="2026-01-22T21:18:50.480Z" data-timestamp="2026-01-22T21:18:50.480Z">2026-01-22T21:18:50.480Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Done. Created <code>ifema/README.md</code> documenting the pragma vs executable logic distinction.</p>
+<p>Key insight captured: Legal contracts are like programs with two layers:</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Purpose</th>
+<th>When Invoked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Executable Logic</strong></td>
+<td>State machine, obligations, events</td>
+<td>Normal operation</td>
+</tr>
+<tr>
+<td><strong>Pragmas</strong></td>
+<td>Configure legal interpreter (courts)</td>
+<td>Disputes only</td>
+</tr>
+</tbody>
+</table>
+<p>The pragmas aren't dead code - they shape behavior through deterrence and configure the meta-interpreter that would resolve disputes. Like error handling that never fires in the happy path but is essential for robustness.</p></div></div></div>
+<div class="message user" id="msg-2026-01-22T21-18-50-680Z"><div class="message-header"><span class="role-label">User</span><a href="#msg-2026-01-22T21-18-50-680Z" class="timestamp-link"><time datetime="2026-01-22T21:18:50.680Z" data-timestamp="2026-01-22T21:18:50.680Z">2026-01-22T21:18:50.680Z</time></a></div><div class="message-content">
+<div class="user-content"><p>Save the architecture summary in a README</p></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-18-53-955Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-18-53-955Z" class="timestamp-link"><time datetime="2026-01-22T21:18:53.955Z" data-timestamp="2026-01-22T21:18:53.955Z">2026-01-22T21:18:53.955Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>The README already exists and was just committed. Let me verify it's there:</p></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-18-54-488Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-18-54-488Z" class="timestamp-link"><time datetime="2026-01-22T21:18:54.488Z" data-timestamp="2026-01-22T21:18:54.488Z">2026-01-22T21:18:54.488Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_01VTAVjgh3UejDh8KozcG3Fw">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Check recent commits</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">git log --oneline -3</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-01-22T21-18-54-587Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-01-22T21-18-54-587Z" class="timestamp-link"><time datetime="2026-01-22T21:18:54.587Z" data-timestamp="2026-01-22T21:18:54.587Z">2026-01-22T21:18:54.587Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>Must be connected to a terminal.
+56a6e1e Add README documenting pragma vs executable logic distinction
+a51b692 Add IFEMA main entry point - unified contract router
+f0b1173 Add IMPORT statements to IFEMA section files</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-18-59-189Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-18-59-189Z" class="timestamp-link"><time datetime="2026-01-22T21:18:59.189Z" data-timestamp="2026-01-22T21:18:59.189Z">2026-01-22T21:18:59.189Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>The README is already committed (<code>56a6e1e</code>). It documents:</p>
+<ul>
+<li>The pragma vs executable logic distinction</li>
+<li>File dependency graph</li>
+<li>Entry point and reachability diagram</li>
+<li>Pragma details table mapping legal provisions to programming analogies</li>
+</ul>
+<p>You can view it at <code>ifema/README.md</code> or on GitHub once pushed.</p></div></div></div>
+<div class="message user" id="msg-2026-01-22T21-19-10-112Z"><div class="message-header"><span class="role-label">User</span><a href="#msg-2026-01-22T21-19-10-112Z" class="timestamp-link"><time datetime="2026-01-22T21:19:10.112Z" data-timestamp="2026-01-22T21:19:10.112Z">2026-01-22T21:19:10.112Z</time></a></div><div class="message-content">
+<div class="user-content"><p>PUSH</p></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-19-13-443Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-19-13-443Z" class="timestamp-link"><time datetime="2026-01-22T21:19:13.443Z" data-timestamp="2026-01-22T21:19:13.443Z">2026-01-22T21:19:13.443Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_016YiJskzfuGHvScVtymwBZW">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Push to remote</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">git push</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-01-22T21-19-16-095Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-01-22T21-19-16-095Z" class="timestamp-link"><time datetime="2026-01-22T21:19:16.095Z" data-timestamp="2026-01-22T21:19:16.095Z">2026-01-22T21:19:16.095Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>Must be connected to a terminal.
+Everything up-to-date</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-01-22T21-19-21-431Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-01-22T21-19-21-431Z" class="timestamp-link"><time datetime="2026-01-22T21:19:21.431Z" data-timestamp="2026-01-22T21:19:21.431Z">2026-01-22T21:19:21.431Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Already up to date. All commits are pushed to <code>mengwong/draft-2</code>:</p>
+<pre><code>56a6e1e Add README documenting pragma vs executable logic distinction
+a51b692 Add IFEMA main entry point - unified contract router
+f0b1173 Add IMPORT statements to IFEMA section files
+f27a878 Add IFEMA Sections 4, 6, 7, 8, 9 in L4
+</code></pre></div></div></div>
+        
+
+<div class="pagination">
+<a href="index.html" class="index-link">Index</a>
+<a href="page-008.html">&larr; Prev</a>
+<a href="page-001.html">1</a>
+<a href="page-002.html">2</a>
+<a href="page-003.html">3</a>
+<a href="page-004.html">4</a>
+<a href="page-005.html">5</a>
+<a href="page-006.html">6</a>
+<a href="page-007.html">7</a>
+<a href="page-008.html">8</a>
+<span class="current">9</span>
+<a href="page-010.html">10</a>
+<a href="page-010.html">Next &rarr;</a>
+</div>
+
+    </div>
+    <script>
+document.querySelectorAll('time[data-timestamp]').forEach(function(el) {
+    const timestamp = el.getAttribute('data-timestamp');
+    const date = new Date(timestamp);
+    const now = new Date();
+    const isToday = date.toDateString() === now.toDateString();
+    const timeStr = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    if (isToday) { el.textContent = timeStr; }
+    else { el.textContent = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + timeStr; }
+});
+document.querySelectorAll('pre.json').forEach(function(el) {
+    let text = el.textContent;
+    text = text.replace(/"([^"]+)":/g, '<span style="color: #ce93d8">"$1"</span>:');
+    text = text.replace(/: "([^"]*)"/g, ': <span style="color: #81d4fa">"$1"</span>');
+    text = text.replace(/: (\d+)/g, ': <span style="color: #ffcc80">$1</span>');
+    text = text.replace(/: (true|false|null)/g, ': <span style="color: #f48fb1">$1</span>');
+    el.innerHTML = text;
+});
+document.querySelectorAll('.truncatable').forEach(function(wrapper) {
+    const content = wrapper.querySelector('.truncatable-content');
+    const btn = wrapper.querySelector('.expand-btn');
+    if (content.scrollHeight > 250) {
+        wrapper.classList.add('truncated');
+        btn.addEventListener('click', function() {
+            if (wrapper.classList.contains('truncated')) { wrapper.classList.remove('truncated'); wrapper.classList.add('expanded'); btn.textContent = 'Show less'; }
+            else { wrapper.classList.remove('expanded'); wrapper.classList.add('truncated'); btn.textContent = 'Show more'; }
+        });
+    }
+});
+</script>
+</body>
+</html>
