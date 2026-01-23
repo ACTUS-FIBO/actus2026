@@ -9,6 +9,8 @@
 -- 2.4 Inconsistencies
 -- =============================================================================
 
+IMPORT `ifema-definitions`
+
 § `IFEMA Section 2 - FX Transactions`
 
 -- =============================================================================
@@ -20,41 +22,8 @@
 -- subject to the terms of the Agreement; provided that neither Party shall
 -- be required to enter into any FX Transaction with the other Party."
 
--- Types from Section 1 (referenced)
-DECLARE Currency IS ONE OF
-    USD, EUR, GBP, JPY, CHF, CAD, AUD
-    Other HAS currencyCode IS A STRING
-
-DECLARE DesignatedOffice HAS
-    officeName IS A STRING
-    location   IS A STRING
-
-DECLARE Party HAS
-    name              IS A STRING
-    jurisdiction      IS A STRING
-    designatedOffices IS A LIST OF DesignatedOffice
-    baseCurrency      IS A Currency
-
-DECLARE ValueDate HAS
-    date              IS A DATE
-    isSplitSettlement IS A BOOLEAN
-    firstLegDate      IS A MAYBE DATE
-    secondLegDate     IS A MAYBE DATE
-
-DECLARE FXTransaction HAS
-    transactionId      IS A STRING
-    tradeDate          IS A DATE
-    valueDate          IS A ValueDate
-    buyerParty         IS A Party
-    sellerParty        IS A Party
-    boughtCurrency     IS A Currency
-    boughtAmount       IS A NUMBER
-    soldCurrency       IS A Currency
-    soldAmount         IS A NUMBER
-    isCashSettled      IS A BOOLEAN
-    settlementCurrency IS A MAYBE Currency
-    buyerOffice        IS A DesignatedOffice
-    sellerOffice       IS A DesignatedOffice
+-- Types Currency, DesignatedOffice, Party, ValueDate, FXTransaction, Confirmation,
+-- and ConfirmationMethod are imported from ifema-definitions
 
 -- Agreement effective date
 DECLARE AgreementContext HAS
@@ -169,21 +138,7 @@ GIVETH A BOOLEAN
 -- exchanged by mail, telex, facsimile or other electronic means from which it
 -- is possible to produce a hard copy."
 
-DECLARE ConfirmationMethod IS ONE OF
-    Mail
-    Telex
-    Facsimile
-    ElectronicWithHardCopy HAS method IS A STRING
-
-DECLARE Confirmation HAS
-    confirmationId    IS A STRING
-    transaction       IS A FXTransaction
-    issuingParty      IS A Party
-    receivingParty    IS A Party
-    issueDate         IS A DATE
-    method            IS A ConfirmationMethod
-    isAcknowledged    IS A BOOLEAN
-    acknowledgementDate IS A MAYBE DATE
+-- ConfirmationMethod and Confirmation types are imported from ifema-definitions
 
 -- §2.3: "The failure by a Party to issue a Confirmation shall not prejudice
 -- or invalidate the terms of any FX Transaction."

@@ -6,7 +6,7 @@
 -- from IFEMA Section 6.
 -- =============================================================================
 
-IMPORT ifema-definitions (Party, Currency, DesignatedOffice, CurrencyObligation)
+IMPORT `ifema-definitions`
 
 § `IFEMA Section 6 Force Majeure`
 
@@ -310,6 +310,27 @@ GIVETH A STRING
     noticeDate IS DATE_FROM_DMY 15 1 2025
     requestsCloseOut IS FALSE
 
+-- Sample Tokyo office for transfer tests
+`Tokyo Office` MEANS DesignatedOffice WITH
+    officeName IS "Tokyo"
+    location IS "Japan"
+
+-- Sample consent criteria - consent should be granted
+`Sample Consent Granted` MEANS TransferConsentCriteria WITH
+    otherParty IS `Bank Beta`
+    targetOffice IS `Tokyo Office`
+    policiesPermitTrading IS TRUE
+    wouldCauseMaterialTax IS FALSE
+    wouldCauseOtherCost IS FALSE
+
+-- Sample consent criteria - consent should NOT be granted (material tax)
+`Sample Consent Denied Tax` MEANS TransferConsentCriteria WITH
+    otherParty IS `Bank Beta`
+    targetOffice IS `Tokyo Office`
+    policiesPermitTrading IS TRUE
+    wouldCauseMaterialTax IS TRUE
+    wouldCauseOtherCost IS FALSE
+
 -- =============================================================================
 §§ `Test Evaluations`
 -- =============================================================================
@@ -336,19 +357,9 @@ GIVETH A STRING
 #EVAL `calculating party for force majeure` `Sample Force Majeure` `Bank Alpha` `Bank Alpha` `Bank Beta`
 
 -- Test: Consent criteria
-#EVAL `consent should be granted` (TransferConsentCriteria WITH
-    otherParty IS `Bank Beta`
-    targetOffice IS (DesignatedOffice WITH officeName IS "Tokyo" location IS "Japan")
-    policiesPermitTrading IS TRUE
-    wouldCauseMaterialTax IS FALSE
-    wouldCauseOtherCost IS FALSE)
+#EVAL `consent should be granted` `Sample Consent Granted`
 
-#EVAL `consent should be granted` (TransferConsentCriteria WITH
-    otherParty IS `Bank Beta`
-    targetOffice IS (DesignatedOffice WITH officeName IS "Tokyo" location IS "Japan")
-    policiesPermitTrading IS TRUE
-    wouldCauseMaterialTax IS TRUE
-    wouldCauseOtherCost IS FALSE)
+#EVAL `consent should be granted` `Sample Consent Denied Tax`
 
 -- Test: Close-out right
 #EVAL `has close out right under 6.1` `Bank Alpha` TRUE FALSE FALSE

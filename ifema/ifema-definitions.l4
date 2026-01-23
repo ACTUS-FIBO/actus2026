@@ -128,18 +128,27 @@ DECLARE FXTransaction HAS
 -- "Currency Obligation" means any obligation of a Party to deliver a Currency
 -- pursuant to an FX Transaction or the application of Section 3.3(a) or (b).
 DECLARE CurrencyObligation HAS
-    obligationId   IS A STRING
-    obligor        IS A Party
-    obligee        IS A Party
-    currency       IS A Currency
-    amount         IS A NUMBER
-    valueDate      IS A DATE
+    obligationId      IS A STRING
+    obligor           IS A Party
+    obligee           IS A Party
+    currency          IS A Currency
+    amount            IS A NUMBER
+    valueDate         IS A DATE
+    obligorOffice     IS A DesignatedOffice
+    obligeeOffice     IS A DesignatedOffice
     sourceTransaction IS A MAYBE FXTransaction
-    isFromNovation IS A BOOLEAN
+    isFromNovation    IS A BOOLEAN
 
 -- =============================================================================
 §§ `Confirmation`
 -- =============================================================================
+
+-- Confirmation methods per §2.3
+DECLARE ConfirmationMethod IS ONE OF
+    Mail
+    Telex
+    Facsimile
+    ElectronicWithHardCopy HAS method IS A STRING
 
 -- "Confirmation" means a writing (including telex, facsimile or other
 -- electronic means from which it is possible to produce a hard copy)
@@ -150,12 +159,13 @@ DECLARE CurrencyObligation HAS
 -- (iii) the Value Date, and
 -- (iv) any other term generally included in such a writing
 DECLARE Confirmation HAS
-    confirmationId    IS A STRING
-    transaction       IS A FXTransaction
-    issuingParty      IS A Party
-    receivingParty    IS A Party
-    issueDate         IS A DATE
-    isAcknowledged    IS A BOOLEAN
+    confirmationId      IS A STRING
+    transaction         IS A FXTransaction
+    issuingParty        IS A Party
+    receivingParty      IS A Party
+    issueDate           IS A DATE
+    method              IS A MAYBE ConfirmationMethod
+    isAcknowledged      IS A BOOLEAN
     acknowledgementDate IS A MAYBE DATE
 
 -- =============================================================================
@@ -295,12 +305,12 @@ DECLARE CloseOutDate HAS
 -- "Close-Out Amount" has the meaning given to it in Section 5.1
 -- (the amount of a Currency Obligation, possibly with interest)
 DECLARE CloseOutAmount HAS
-    currencyObligation IS A CurrencyObligation
-    originalAmount     IS A NUMBER
-    interestAdded      IS A NUMBER
-    totalAmount        IS A NUMBER
-    convertedToBase    IS A NUMBER
-    baseCurrency       IS A Currency
+    obligation       IS A CurrencyObligation
+    closeOutDate     IS A DATE
+    originalAmount   IS A NUMBER
+    interestAdded    IS A NUMBER
+    totalAmount      IS A NUMBER
+    convertedAmount  IS A NUMBER
 
 -- "Closing Gain", as to the Non-Defaulting Party, means the difference
 -- described as such in relation to a particular Value Date under Section 5.1.
@@ -541,8 +551,11 @@ DECLARE PaymentDetails HAS
     swiftCode     IS A MAYBE STRING
 
 DECLARE ProcessAgent HAS
-    name    IS A STRING
-    address IS A STRING
+    appointingParty   IS A Party
+    agentName         IS A STRING
+    agentAddress      IS A STRING
+    jurisdiction      IS A STRING
+    isActive          IS A BOOLEAN
 
 -- =============================================================================
 §§ `Helper Functions`

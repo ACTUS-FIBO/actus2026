@@ -6,7 +6,7 @@
 -- Section 8, covering administrative and operational matters.
 -- =============================================================================
 
-IMPORT ifema-definitions (Party, Currency, DesignatedOffice, Agreement, CurrencyObligation)
+IMPORT `ifema-definitions`
 
 § `IFEMA Section 8 Miscellaneous`
 
@@ -483,10 +483,23 @@ GIVETH A BOOLEAN
 §§ `Test Data`
 -- =============================================================================
 
+-- Sample parties for testing
+`Alpha Party` MEANS Party WITH
+    name IS "Alpha"
+    jurisdiction IS "NY"
+    designatedOffices IS EMPTY
+    baseCurrency IS USD
+
+`Beta Party` MEANS Party WITH
+    name IS "Beta"
+    jurisdiction IS "UK"
+    designatedOffices IS EMPTY
+    baseCurrency IS GBP
+
 -- Sample termination notice
 `Sample Termination Notice` MEANS TerminationNotice WITH
-    terminatingParty IS (Party WITH name IS "Alpha" jurisdiction IS "NY" designatedOffices IS EMPTY baseCurrency IS USD)
-    receivingParty IS (Party WITH name IS "Beta" jurisdiction IS "UK" designatedOffices IS EMPTY baseCurrency IS GBP)
+    terminatingParty IS `Alpha Party`
+    receivingParty IS `Beta Party`
     noticeDate IS DATE_FROM_DMY 1 1 2025
     proposedEffectiveDate IS DATE_FROM_DMY 10 1 2025
     actualEffectiveDate IS DATE_FROM_DMY 8 1 2025
@@ -529,12 +542,20 @@ GIVETH A BOOLEAN
     isUSMasterAgreement IS FALSE)
 
 -- Test: Waiver (always FALSE per 8.7)
-#EVAL `right waived` (WaiverAnalysis WITH
-    party IS (Party WITH name IS "Test" jurisdiction IS "NY" designatedOffices IS EMPTY baseCurrency IS USD)
+`Test Party` MEANS Party WITH
+    name IS "Test"
+    jurisdiction IS "NY"
+    designatedOffices IS EMPTY
+    baseCurrency IS USD
+
+`Sample Waiver Analysis` MEANS WaiverAnalysis WITH
+    party IS `Test Party`
     rightNotExercised IS "Close-out right"
     indulgenceGranted IS TRUE
     delayOccurred IS TRUE
-    waiverOccurred IS FALSE)
+    waiverOccurred IS FALSE
+
+#EVAL `right waived` `Sample Waiver Analysis`
 
 -- =============================================================================
 -- End of IFEMA Section 8

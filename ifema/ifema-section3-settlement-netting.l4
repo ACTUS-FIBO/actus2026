@@ -9,43 +9,15 @@
 -- 3.4 General
 -- =============================================================================
 
+IMPORT `ifema-definitions`
+
 § `IFEMA Section 3 - Settlement and Netting`
 
 -- =============================================================================
 §§ `Type Definitions`
 -- =============================================================================
 
--- Core types (from Section 1)
-DECLARE Currency IS ONE OF
-    USD, EUR, GBP, JPY, CHF, CAD, AUD
-    Other HAS currencyCode IS A STRING
-
-DECLARE DesignatedOffice HAS
-    officeName IS A STRING
-    location   IS A STRING
-
-DECLARE Party HAS
-    name              IS A STRING
-    jurisdiction      IS A STRING
-    designatedOffices IS A LIST OF DesignatedOffice
-    baseCurrency      IS A Currency
-
--- Office pair for netting
-DECLARE OfficePair HAS
-    partyAOffice IS A DesignatedOffice
-    partyBOffice IS A DesignatedOffice
-
--- Currency Obligation (the fundamental unit of settlement)
-DECLARE CurrencyObligation HAS
-    obligationId   IS A STRING
-    obligor        IS A Party
-    obligee        IS A Party
-    currency       IS A Currency
-    amount         IS A NUMBER
-    valueDate      IS A DATE
-    obligorOffice  IS A DesignatedOffice
-    obligeeOffice  IS A DesignatedOffice
-    isFromNovation IS A BOOLEAN
+-- Currency, DesignatedOffice, Party, OfficePair, and CurrencyObligation are imported from ifema-definitions
 
 -- Netting office configuration
 DECLARE NettingConfiguration HAS
@@ -451,6 +423,7 @@ GIVETH A NettingType
     valueDate IS DATE_FROM_DMY 20 1 2025
     obligorOffice IS `NY Office`
     obligeeOffice IS `London Office`
+    sourceTransaction IS NOTHING
     isFromNovation IS FALSE
 
 `Obligation 2` MEANS CurrencyObligation WITH
@@ -462,6 +435,7 @@ GIVETH A NettingType
     valueDate IS DATE_FROM_DMY 20 1 2025
     obligorOffice IS `London Office`
     obligeeOffice IS `NY Office`
+    sourceTransaction IS NOTHING
     isFromNovation IS FALSE
 
 `Obligation 3` MEANS CurrencyObligation WITH
@@ -473,6 +447,7 @@ GIVETH A NettingType
     valueDate IS DATE_FROM_DMY 20 1 2025
     obligorOffice IS `NY Office`
     obligeeOffice IS `London Office`
+    sourceTransaction IS NOTHING
     isFromNovation IS FALSE
 
 -- Sample agreement state (normal operations)

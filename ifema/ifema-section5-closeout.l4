@@ -13,60 +13,16 @@
 -- 5.8 No Limitation of Other Rights; Set-Off
 -- =============================================================================
 
+IMPORT `ifema-definitions`
+
 § `IFEMA Section 5 - Close-out and Liquidation`
 
 -- =============================================================================
 §§ `Type Definitions`
 -- =============================================================================
 
--- Core types (from Section 1)
-DECLARE Currency IS ONE OF
-    USD, EUR, GBP, JPY, CHF, CAD, AUD
-    Other HAS currencyCode IS A STRING
-
-DECLARE DesignatedOffice HAS
-    officeName IS A STRING
-    location   IS A STRING
-
-DECLARE Party HAS
-    name              IS A STRING
-    jurisdiction      IS A STRING
-    baseCurrency      IS A Currency
-
--- Currency Obligation
-DECLARE CurrencyObligation HAS
-    obligationId   IS A STRING
-    obligor        IS A Party
-    obligee        IS A Party
-    currency       IS A Currency
-    amount         IS A NUMBER
-    valueDate      IS A DATE
-
--- Event of Default types (from Section 1)
-DECLARE EventOfDefaultType IS ONE OF
-    PaymentDefault
-    OtherObligationDefault
-    VoluntaryInsolvency
-    GovernmentInsolvencyAction
-    InvoluntaryInsolvency
-    BankruptOrInsolvent
-    FailureToPayDebts
-    RepudiationOfObligation
-    FalseRepresentation
-    MergerDefault
-    CrossDefault
-    SpecifiedTransactionDefault
-    CreditSupportDefault
-    OtherScheduledDefault
-
--- Event of Default record
-DECLARE EventOfDefault HAS
-    eventId          IS A STRING
-    defaultingParty  IS A Party
-    nonDefaultingParty IS A Party
-    eventType        IS A EventOfDefaultType
-    eventDate        IS A DATE
-    isContinuing     IS A BOOLEAN
+-- Currency, DesignatedOffice, Party, CurrencyObligation, EventOfDefaultType,
+-- and EventOfDefault are imported from ifema-definitions
 
 -- =============================================================================
 §§ `5.1(a) Close-Out`
@@ -110,9 +66,9 @@ GIVEN eventType IS A EventOfDefaultType
 GIVETH A BOOLEAN
 `triggers automatic close out` MEANS
     CONSIDER eventType
-    WHEN VoluntaryInsolvency THEN TRUE
-    WHEN GovernmentInsolvencyAction THEN TRUE
-    WHEN InvoluntaryInsolvency THEN TRUE
+    WHEN VoluntaryInsolvencyProceeding THEN TRUE
+    WHEN GovernmentInsolvencyAction auth action THEN TRUE
+    WHEN InvoluntaryInsolvencyProceeding pet days THEN TRUE
     OTHERWISE FALSE
 
 -- Close-out notice
@@ -148,13 +104,7 @@ GIVETH A DATE
 -- adding interest thereto from and including the Value Date to but excluding
 -- the Close-Out Date at overnight LIBOR"
 
-DECLARE CloseOutAmount HAS
-    obligation       IS A CurrencyObligation
-    closeOutDate     IS A DATE
-    originalAmount   IS A NUMBER
-    interestAdded    IS A NUMBER
-    totalAmount      IS A NUMBER
-    convertedAmount  IS A NUMBER  -- In Non-Defaulting Party's Base Currency
+-- CloseOutAmount type is imported from ifema-definitions
 
 -- Calculate close-out amount for a single obligation
 GIVEN obligation IS A CurrencyObligation
@@ -353,13 +303,7 @@ GIVETH A SettlementPayment
 -- =============================================================================
 
 -- Credit support for set-off
-DECLARE CreditSupport HAS
-    supportId    IS A STRING
-    holder       IS A Party
-    provider     IS A Party
-    currency     IS A Currency
-    value        IS A NUMBER
-    isCash       IS A BOOLEAN
+-- CreditSupport type is imported from ifema-definitions
 
 -- Set-off result
 DECLARE SetOffResult HAS
@@ -513,24 +457,54 @@ GIVETH A GeneralSetOffRight
 §§ `Test Data`
 -- =============================================================================
 
+-- Sample offices
+`NY Office` MEANS DesignatedOffice WITH
+    officeName IS "New York"
+    location IS "USA"
+
+`UK Office` MEANS DesignatedOffice WITH
+    officeName IS "London"
+    location IS "UK"
+
 -- Sample parties
 `Test Bank A` MEANS Party WITH
     name IS "Alpha Bank"
     jurisdiction IS "New York"
+    designatedOffices IS (`NY Office` FOLLOWED BY EMPTY)
     baseCurrency IS USD
 
 `Test Bank B` MEANS Party WITH
     name IS "Beta Bank"
     jurisdiction IS "United Kingdom"
+    designatedOffices IS (`UK Office` FOLLOWED BY EMPTY)
     baseCurrency IS GBP
+
+-- Sample currency obligation for default testing
+`Defaulted Obligation` MEANS CurrencyObligation WITH
+    obligationId IS "DEF-OBL-001"
+    obligor IS `Test Bank B`
+    obligee IS `Test Bank A`
+    currency IS USD
+    amount IS 500000
+    valueDate IS DATE_FROM_DMY 10 1 2025
+    obligorOffice IS `UK Office`
+    obligeeOffice IS `NY Office`
+    sourceTransaction IS NOTHING
+    isFromNovation IS FALSE
+
+-- Sample PaymentDefault event type
+`Payment Default Type` MEANS PaymentDefault WITH
+    currencyObligation IS `Defaulted Obligation`
+    daysPastDue IS 5
 
 -- Sample Event of Default
 `Test Default Event` MEANS EventOfDefault WITH
     eventId IS "DEF-001"
     defaultingParty IS `Test Bank B`
     nonDefaultingParty IS `Test Bank A`
-    eventType IS PaymentDefault
+    eventType IS `Payment Default Type`
     eventDate IS DATE_FROM_DMY 15 1 2025
+    noticeDate IS JUST (DATE_FROM_DMY 15 1 2025)
     isContinuing IS TRUE
 
 -- Sample insolvency event (triggers automatic close-out)
@@ -538,8 +512,9 @@ GIVETH A GeneralSetOffRight
     eventId IS "DEF-002"
     defaultingParty IS `Test Bank B`
     nonDefaultingParty IS `Test Bank A`
-    eventType IS VoluntaryInsolvency
+    eventType IS VoluntaryInsolvencyProceeding
     eventDate IS DATE_FROM_DMY 15 1 2025
+    noticeDate IS NOTHING
     isContinuing IS TRUE
 
 -- Sample currency obligations
@@ -550,6 +525,10 @@ GIVETH A GeneralSetOffRight
     currency IS USD
     amount IS 1000000
     valueDate IS DATE_FROM_DMY 20 1 2025
+    obligorOffice IS `UK Office`
+    obligeeOffice IS `NY Office`
+    sourceTransaction IS NOTHING
+    isFromNovation IS FALSE
 
 `Payable Obligation` MEANS CurrencyObligation WITH
     obligationId IS "OBL-002"
@@ -558,6 +537,10 @@ GIVETH A GeneralSetOffRight
     currency IS USD
     amount IS 750000
     valueDate IS DATE_FROM_DMY 20 1 2025
+    obligorOffice IS `NY Office`
+    obligeeOffice IS `UK Office`
+    sourceTransaction IS NOTHING
+    isFromNovation IS FALSE
 
 -- Sample Close-Out Amounts
 `Test CloseOut Amount 1` MEANS CloseOutAmount WITH
@@ -594,6 +577,7 @@ GIVETH A GeneralSetOffRight
     currency IS USD
     value IS 100000
     isCash IS TRUE
+    document IS NOTHING
 
 -- =============================================================================
 §§ `Test Evaluations`
@@ -602,10 +586,15 @@ GIVETH A GeneralSetOffRight
 -- Test close-out right
 #EVAL `close out right exists` `Test Default Event`
 
+-- Sample government insolvency action event type for testing
+`Gov Insolvency Type` MEANS GovernmentInsolvencyAction WITH
+    authority IS "SEC"
+    actionType IS "enforcement"
+
 -- Test automatic close-out triggers
-#EVAL `triggers automatic close out` PaymentDefault
-#EVAL `triggers automatic close out` VoluntaryInsolvency
-#EVAL `triggers automatic close out` GovernmentInsolvencyAction
+#EVAL `triggers automatic close out` `Payment Default Type`
+#EVAL `triggers automatic close out` VoluntaryInsolvencyProceeding
+#EVAL `triggers automatic close out` `Gov Insolvency Type`
 
 -- Test close-out amount calculation (no interest needed - value date after close-out)
 #EVAL `calculate close out amount` `Receivable Obligation` (DATE_FROM_DMY 18 1 2025) 0.0001 1.0
