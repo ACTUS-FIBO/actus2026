@@ -123,6 +123,62 @@ When IFEMA is updated (e.g., 1997 → 2024 version), the L4 encodings can be dif
 
 This is far more precise than comparing prose documents.
 
+### 7. Interoperability with ACTUS and FIBO
+
+**Bridge bottom-up automata with top-down ontologies.**
+
+L4 represents contracts as **automata** — state machines with transitions driven by events and conditions. This is a bottom-up, behavioral approach: we encode *what the contract does*.
+
+Two major financial standards take a complementary top-down approach:
+
+- **[ACTUS](https://www.actusfrf.org/)** (Algorithmic Contract Types Unified Standards) defines a taxonomy of contract types (PAM, ANN, NAM, etc.) with standardized cash flow patterns and risk factors
+- **[FIBO](https://spec.edmcouncil.org/fibo/)** (Financial Industry Business Ontology) provides an OWL ontology classifying financial instruments, parties, and relationships
+
+These frameworks answer *what kind of contract is this?* while L4 answers *how does this contract behave?*
+
+```
+         Top-Down (Taxonomic)                    Bottom-Up (Behavioral)
+    ┌─────────────────────────────┐         ┌─────────────────────────────┐
+    │         FIBO Ontology       │         │      L4 State Machine       │
+    │  ┌───────────────────────┐  │         │                             │
+    │  │ DerivativeContract    │  │         │  ┌─────┐  event  ┌─────┐   │
+    │  │   └── FXForward       │  │   ←→    │  │ S1  │────────▶│ S2  │   │
+    │  │        └── IFEMA      │  │         │  └─────┘         └─────┘   │
+    │  └───────────────────────┘  │         │     │    MUST/MAY    │     │
+    │                             │         │     ▼                ▼     │
+    │         ACTUS Types         │         │  FULFILLED        BREACH   │
+    │  ┌───────────────────────┐  │         │                             │
+    │  │ PAM, ANN, NAM, STK... │  │         │  Provisions, obligations,   │
+    │  │ Cash flow patterns    │  │         │  state transitions          │
+    │  └───────────────────────┘  │         └─────────────────────────────┘
+    └─────────────────────────────┘
+
+                    "Meet in the Middle"
+```
+
+**Interpretation pathways:**
+
+1. **L4 → ACTUS**: Map L4 contract states and cash flows to ACTUS contract types
+   - Identify which ACTUS archetype (PAM, ANN, etc.) best matches the L4 behavior
+   - Extract ACTUS-compatible attributes (notional, currency, day count, etc.)
+   - Generate ACTUS JSON for integration with ACTUS-compatible systems
+
+2. **L4 → FIBO**: Annotate L4 types with FIBO ontology classes
+   - `Party` → `fibo-fnd-pty:Party`
+   - `CurrencyObligation` → `fibo-der-drc:DerivativesCashflow`
+   - `EventOfDefault` → `fibo-fnd-arr:Event`
+   - Enable SPARQL queries across contract portfolios
+
+3. **ACTUS/FIBO → L4**: Use taxonomic classification to select L4 templates
+   - Given "this is an FX Forward under IFEMA", instantiate the L4 IFEMA encoding
+   - Validate that the contract instance conforms to both the type and the behavior
+
+This bidirectional mapping enables:
+- **Regulatory reporting** in ACTUS/FIBO formats while preserving behavioral precision
+- **Portfolio analytics** using FIBO's ontological reasoning
+- **Risk calculations** using ACTUS's standardized cash flow projections
+- **Behavioral verification** ensuring classified contracts actually behave as expected
+
 ## Repository Structure
 
 ```
