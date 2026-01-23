@@ -14,17 +14,16 @@
 -- the caller to instantiate with either party in either role.
 -- =============================================================================
 
-IMPORT ifema-definitions (Party, Currency, Agreement, FXTransaction,
-                          CurrencyObligation, EventOfDefault, Schedule)
-IMPORT ifema-section2-fx-transactions (FXTransactionTerms)
-IMPORT ifema-section3-settlement-netting (SettlementNetting, NovationNetting)
-IMPORT ifema-section4-representations (Representation, Covenant)
-IMPORT ifema-section5-closeout (CloseOut, Liquidation)
-IMPORT ifema-section6-force-majeure (ImpedimentEvent, ForceMajeureCloseOut)
-IMPORT ifema-section7-expertise (Section7Representations)
-IMPORT ifema-section8-miscellaneous (TerminationNotice, Amendment)
-IMPORT ifema-section9-jurisdiction (GoverningLaw, JurisdictionConsent)
-IMPORT ifema-regulative (IFEMAParty, IFEMAAction)
+IMPORT `ifema-definitions`
+IMPORT `ifema-section2-fx-transactions`
+IMPORT `ifema-section3-settlement-netting`
+IMPORT `ifema-section4-representations`
+IMPORT `ifema-section5-closeout`
+IMPORT `ifema-section6-force-majeure`
+IMPORT `ifema-section7-expertise`
+IMPORT `ifema-section8-miscellaneous`
+IMPORT `ifema-section9-jurisdiction`
+IMPORT `ifema-regulative`
 
 § `IFEMA Main`
 

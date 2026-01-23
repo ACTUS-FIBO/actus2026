@@ -6,7 +6,7 @@
 -- from IFEMA Section 7.
 -- =============================================================================
 
-IMPORT ifema-definitions (Party, Currency)
+IMPORT `ifema-definitions`
 
 § `IFEMA Section 7 Parties to Rely on Their Own Expertise`
 

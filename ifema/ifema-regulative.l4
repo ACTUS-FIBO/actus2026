@@ -17,6 +17,10 @@ DECLARE IFEMAParty IS ONE OF PartyA, PartyB
 
 -- Actions that parties can take under IFEMA
 DECLARE IFEMAAction IS ONE OF
+    -- Agreement lifecycle actions
+    ExecuteAgreement
+    EnterFXTransaction
+
     -- §3.1 Settlement actions
     DeliverCurrency HAS currency IS A STRING, amount IS A NUMBER
 

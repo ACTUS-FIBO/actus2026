@@ -6,7 +6,7 @@
 -- IFEMA Section 9.
 -- =============================================================================
 
-IMPORT ifema-definitions (Party, Currency)
+IMPORT `ifema-definitions`
 
 § `IFEMA Section 9 Law and Jurisdiction`
 
@@ -91,12 +91,7 @@ GIVETH A BOOLEAN
 -- "Each Party irrevocably appoints the agent for service of process (if any)
 -- specified with respect to it in Part XIV of the Schedule"
 
-DECLARE ProcessAgent HAS
-    appointingParty   IS A Party
-    agentName         IS A STRING
-    agentAddress      IS A STRING
-    jurisdiction      IS A STRING
-    isActive          IS A BOOLEAN
+-- ProcessAgent type is defined in ifema-definitions
 
 -- Check if process agent is appointed
 GIVEN agent IS A ProcessAgent
