@@ -40,6 +40,131 @@ The simulation aims to answer one key question per facet:
 2. **Cash flows (ACTUS):** Can we estimate (pre-default) the value at risk for each bank's FX portfolio, and visualize exposures at system scale?
 3. **Regulatory (FIBO):** Can we identify all global regulators implicated in a default event, including bank-regulator mappings and aggregate exposure amounts?
 
+## Three Codebases, One Simulation
+
+The simulation draws on three separate L4-related codebases plus the ACTUS reference implementation:
+
+```
+actus2026/ifema/*.l4                            IFEMA legal logic
+  |                                             (state machine, close-out,
+  |  CE (Credit Event) triggers                  deontic rules, netting)
+  |  EventOfDefault                                     |
+  v                                                     |
+l4-ide/jl4-core/libraries/actus*.l4             ACTUS cash flow engine
+  |                                             (POF/STF functions, FXOUT
+  |  validates against                           terms, schedules)
+  v                                                     |
+actusfrf/                                               |  transpile both
+  +-- actus-dictionary/  (canonical terms)              |  to Python
+  +-- actus-tests/       (reference test cases)         |
+  +-- actus-techspecs/   (formal specification)         v
+  +-- actus-service/     (Java REST service)    Mesa/NetworkX simulation
+                                                (agent decisions, graph
+                                                 topology, cascades)
+```
+
+### ACTUS L4 Library (`l4-ide/jl4-core/libraries/actus*.l4`)
+
+The L4 toolchain already ships an ACTUS library with:
+
+| File | What it provides |
+|------|-----------------|
+| `actus-core.l4` | All ACTUS types: 32 contract types (PAM, ANN, FXOUT, etc.), contract roles, performance status, day count conventions, currencies |
+| `actus-terms.l4` | Contract terms including **`FXOUT Terms`** -- the FX outright type used in IFEMA transactions |
+| `actus-events.l4` | Event types including **`CE` (Credit Event)** -- the "Boom" trigger |
+| `actus-state.l4` | Contract state variables, performance predicates (`is in default`, `outstanding balance`) |
+| `actus-daycount.l4` | Year fraction calculations (A365, A360) for interest accrual |
+| `actus-schedule.l4` | Schedule generation for payment dates |
+| `actus.l4` | Main entry -- re-exports everything plus POF/STF functions and FXOUT evaluation |
+
+### IFEMA L4 Encoding (`actus2026/ifema/*.l4`)
+
+The IFEMA encoding in this repo provides the legal consequence engine:
+
+| File | What it provides |
+|------|-----------------|
+| `ifema-main.l4` | Entry point, state machine, HENCE/LEST game tree |
+| `ifema-definitions.l4` | IFEMA-specific types (Party, CurrencyObligation, EventOfDefault, etc.) |
+| `ifema-section2-fx-transactions.l4` | Transaction creation and delivery obligations |
+| `ifema-section3-settlement-netting.l4` | Settlement and novation netting |
+| `ifema-section5-closeout.l4` | Close-out liquidation, gain/loss calculation, settlement payment |
+| `ifema-section6-force-majeure.l4` | Force majeure handling |
+| `ifema-regulative.l4` | Deontic rules (MUST/MAY/SHANT) |
+| `ifema-section4,7,8,9` | Pragmas: representations, expertise, miscellaneous, jurisdiction |
+
+### ACTUS Reference Implementation (`actusfrf/`)
+
+The canonical ACTUS implementation provides validation data:
+
+| Directory | Use in simulation |
+|-----------|------------------|
+| `actus-dictionary/` | Canonical term definitions (JSON) -- validates our L4 type names |
+| `actus-tests/` | Reference test cases per contract type -- validates our L4 FXOUT calculations |
+| `actus-techspecs/` | Formal specification (LaTeX/PDF) -- authoritative behavioral definitions |
+| `actus-service/` | Java REST service for contract simulation -- can cross-validate results |
+
+### ACTUS FXOUT: How ACTUS Represents FX Contracts
+
+ACTUS classifies FX outright transactions as **FXOUT** -- family: Combined, class: Symmetric. The official definition: *"Two parties agree to exchange two fixed cash flows in different currencies at a certain point in time in future."*
+
+The ACTUS reference test suite (`actus-tests/tests/actus-tests-fxout.json`) contains 12 FXOUT test cases. The contract terms are:
+
+| ACTUS Term | Example | Maps to IFEMA |
+|------------|---------|---------------|
+| `contractType` | `"FXOUT"` | Implicit (IFEMA FX Transaction) |
+| `contractRole` | `"RPA"` (receive) / `"RPL"` (pay) | Which party's perspective |
+| `currency` | `"USD"` | First leg currency |
+| `currency2` | `"EUR"` | Second leg currency |
+| `notionalPrincipal` | `2000` | Amount of currency 1 |
+| `notionalPrincipal2` | `1000` | Amount of currency 2 |
+| `maturityDate` | `"2014-12-31"` | Value date |
+| `contractDealDate` | `"2013-12-20"` | Trade date |
+| `deliverySettlement` | `"S"` or `"D"` | Cash-settled vs physical delivery |
+| `purchaseDate` | (optional) | Secondary market entry |
+| `terminationDate` | (optional) | Early termination / close-out |
+| `priceAtTerminationDate` | (optional) | Close-out settlement amount |
+
+The test cases exercise four event types:
+
+| ACTUS Event | Meaning | Simulation Role |
+|-------------|---------|-----------------|
+| `MD` (Maturity) | Exchange both currency legs at maturity | Normal settlement -- the happy path |
+| `STD` (Settlement) | Cash-settled at observed market rate | Uses live FX rate to net into single payment |
+| `TD` (Termination) | Early termination at agreed price | **Close-out on default** (maps to IFEMA §5) |
+| `PRD` (Purchase) | Secondary market acquisition | Entering an existing position |
+
+**The STD (cash settlement) case is structurally identical to IFEMA §5.1 close-out.** Test case `fxout03` demonstrates: given notional 2000 USD / 1000 EUR with observed EUR/USD rate of 1.2612, the settlement payoff is **738.80 USD**. The calculation: `(1000 * 1.2612) - 2000 = -738.8`, sign-flipped for the RPA role. This is exactly the close-out netting arithmetic that IFEMA §5.1(b) performs when liquidating obligations.
+
+### The Bridge: ACTUS Events to IFEMA Legal Logic
+
+The key integration point between the two L4 encodings:
+
+```
+ACTUS Contract Performance states:        IFEMA default escalation:
+  PF (Performant)                           Active Contract
+    |                                         |
+    v  payment delayed                        v  fails to deliver
+  DL (Delayed)                              Delivery Default (2-day cure)
+    |                                         |
+    v  beyond grace period                    v  fails to cure
+  DQ (Delinquent)                           Event of Default
+    |                                         |
+    v  formally in default                    v  non-defaulting party decides
+  DF (Default)              =======>        Close-Out / Suspend / Litigate
+
+ACTUS event types:                        IFEMA provisions:
+  MD  (Maturity)            =======>        Transaction Complete (FULFILLED)
+  STD (Settlement)          =======>        Settlement Netting (§3) / Close-out (§5.1)
+  TD  (Termination)         =======>        Close-Out Obligations (§5.1)
+  CE  (Credit Event)        =======>        Event of Default (§5)
+```
+
+When the ACTUS engine transitions a contract to `DF` or fires a `CE` event, that maps to IFEMA's `EventOfDefault`, and the IFEMA legal logic takes over -- determining close-out rights, netting obligations, cherry-picking detection, and settlement calculations. The ACTUS `STD` payoff calculation and IFEMA §5.1(b) liquidation arithmetic are two views of the same operation -- the PoC can cross-validate results between them.
+
+### Type Unification
+
+The two L4 encodings define overlapping types (IFEMA's `Currency` vs ACTUS's `ACTUS Currency`, etc.). For the PoC, these are structurally similar enough that a trivial adapter at the Python layer suffices -- no need to unify the L4 types themselves. The important alignment is semantic: ACTUS `TD` = IFEMA close-out, ACTUS `STD` = IFEMA netting, ACTUS `CE` = IFEMA Event of Default.
+
 ## The Stress Test: Left of Boom, Boom, Right of Boom
 
 ### Act 1: Left of Boom -- Network Formation
@@ -175,7 +300,7 @@ Without L4, the simulation can model cash flows (ACTUS) and classify instruments
 
 ## Transpilation: L4 to Python/Mesa
 
-The L4 encoding transpiles to Python for direct integration with Mesa:
+Both the ACTUS library and the IFEMA encoding transpile to Python for direct integration with Mesa. The transpilation has three layers:
 
 ### Layer 1: Types --> Python dataclasses
 
@@ -190,16 +315,24 @@ L4:  DECLARE CurrencyObligation HAS        Python:  @dataclass
                                                 value_date: date
 ```
 
+This applies to both ACTUS types (`FXOUT Terms`, `Contract Event`, `Contract State`) and IFEMA types (`EventOfDefault`, `CloseOutAmount`, `LiquidationResult`).
+
 ### Layer 2: Constitutive functions --> Pure Python functions
 
 L4 `GIVEN ... GIVETH ... MEANS` blocks become calculation functions. These translate nearly 1:1 because L4's constitutive logic is already functional -- no state mutation, no deontic modality.
 
-```
-L4:  `calculate close out amount`       Python:  def calculate_close_out_amount(
-       obligation closeOutDate                     obligation, close_out_date,
-       liborRate fxRate                             libor_rate, fx_rate):
-     GIVETH A CloseOutAmount                       ...
-```
+From ACTUS:
+- `POF_IED`, `POF_IP`, `POF_MD` -- payoff functions for each event type
+- `STF_IED`, `STF_IP`, `STF_MD` -- state transition functions
+- `year fraction`, `accrued interest for period` -- day count calculations
+- `FXOUT pay event`, `FXOUT receive event` -- FX cash flow generation
+
+From IFEMA:
+- `calculate close out amount` -- per-obligation close-out with interest
+- `calculate closing gain loss` -- net gain/loss per value date
+- `calculate liquidation` -- aggregate netting into single settlement
+- `determine settlement payment` -- who pays whom, how much
+- `triggers automatic close out` -- insolvency event detection
 
 ### Layer 3: Regulative provisions --> State machine + agent strategy
 
@@ -222,13 +355,23 @@ class BankAgent(mesa.Agent):
 ### Transpilation output structure
 
 ```
-ifema_contract/
-  __init__.py
-  types.py           <-- Layer 1: from DECLARE blocks
-  calculations.py    <-- Layer 2: from constitutive GIVEN/GIVETH
-  state_machine.py   <-- Layer 3: from regulative PARTY/MUST/MAY/HENCE/LEST
-  mesa_agent.py      <-- Mesa BankAgent wrapping the above
-  simulation.py      <-- Mesa Model + NetworkX graph
+simulation/
+  ifema_contract/
+    __init__.py
+    types.py             <-- Layer 1: IFEMA DECLARE blocks
+    calculations.py      <-- Layer 2: IFEMA constitutive functions
+    state_machine.py     <-- Layer 3: IFEMA regulative provisions
+  actus_engine/
+    __init__.py
+    types.py             <-- Layer 1: ACTUS DECLARE blocks
+    payoff.py            <-- Layer 2: POF functions
+    state_transition.py  <-- Layer 2: STF functions
+    fx.py                <-- Layer 2: FXOUT evaluation
+    daycount.py          <-- Layer 2: year fraction calculations
+  bridge.py              <-- ACTUS CE <-> IFEMA EventOfDefault mapping
+  mesa_agent.py          <-- Mesa BankAgent with pluggable strategies
+  network.py             <-- NetworkX graph construction
+  simulate.py            <-- Main entry point
 ```
 
 ## What Useful Work Can We Do With This Encoding?
@@ -285,40 +428,73 @@ L4 represents contracts as **automata** (bottom-up, behavioral). ACTUS and FIBO 
 
 ## Build Status
 
-| Component | Status | Notes |
-|-----------|--------|-------|
-| Individual contract state machine | Done | `ifema-main.l4` -- HENCE/LEST game tree |
-| Type definitions (§1) | Done | `ifema-definitions.l4` |
-| FX Transactions (§2) | Done | `ifema-section2-fx-transactions.l4` |
-| Settlement netting (§3) | Done | `ifema-section3-settlement-netting.l4` |
-| Representations (§4) | Done | `ifema-section4-representations.l4` [pragma] |
-| Close-out and liquidation (§5) | Done | `ifema-section5-closeout.l4` |
-| Force majeure (§6) | Done | `ifema-section6-force-majeure.l4` |
-| Expertise (§7) | Done | `ifema-section7-expertise.l4` [pragma] |
-| Miscellaneous (§8) | Done | `ifema-section8-miscellaneous.l4` [pragma] |
-| Jurisdiction (§9) | Done | `ifema-section9-jurisdiction.l4` [pragma] |
-| Deontic rules | Done | `ifema-regulative.l4` |
-| Portfolio-level netting rules | Planned | Anti-cherry-picking sweep across contracts |
-| L4 to Python transpilation | Planned | Types + functions + state machine |
-| Mesa BankAgent | Planned | Agent strategies (comply/default/cherry-pick) |
-| NetworkX graph construction | Planned | Synthetic portfolio generation |
-| Demo harness | Planned | Three-act stress test narrative |
+| Component | Status | Location | Notes |
+|-----------|--------|----------|-------|
+| **IFEMA L4 Encoding** | | | |
+| Contract state machine | Done | `ifema/ifema-main.l4` | HENCE/LEST game tree |
+| Type definitions (§1) | Done | `ifema/ifema-definitions.l4` | |
+| FX Transactions (§2) | Done | `ifema/ifema-section2-fx-transactions.l4` | |
+| Settlement netting (§3) | Done | `ifema/ifema-section3-settlement-netting.l4` | |
+| Representations (§4) | Done | `ifema/ifema-section4-representations.l4` | Pragma |
+| Close-out and liquidation (§5) | Done | `ifema/ifema-section5-closeout.l4` | |
+| Force majeure (§6) | Done | `ifema/ifema-section6-force-majeure.l4` | |
+| Expertise (§7) | Done | `ifema/ifema-section7-expertise.l4` | Pragma |
+| Miscellaneous (§8) | Done | `ifema/ifema-section8-miscellaneous.l4` | Pragma |
+| Jurisdiction (§9) | Done | `ifema/ifema-section9-jurisdiction.l4` | Pragma |
+| Deontic rules | Done | `ifema/ifema-regulative.l4` | |
+| **ACTUS L4 Library** | | | |
+| Core types (32 contract types) | Done | `l4-ide: actus-core.l4` | Shipped with jl4-cli |
+| FXOUT terms and evaluation | Done | `l4-ide: actus-terms.l4`, `actus.l4` | |
+| Event types (incl. CE) | Done | `l4-ide: actus-events.l4` | |
+| State variables | Done | `l4-ide: actus-state.l4` | |
+| Day count conventions | Done | `l4-ide: actus-daycount.l4` | |
+| Schedule generation | Done | `l4-ide: actus-schedule.l4` | |
+| POF/STF functions | Done | `l4-ide: actus.l4` | IED, IP, MD, PR |
+| **Integration & Simulation** | | | |
+| ACTUS-IFEMA type unification | Planned | | Shared types or mapping layer |
+| ACTUS CE to IFEMA EOD bridge | Planned | | Credit Event triggers default logic |
+| Portfolio-level netting rules | Planned | | Anti-cherry-picking sweep |
+| L4 to Python transpilation | Planned | | Both ACTUS and IFEMA |
+| Mesa BankAgent | Planned | | Pluggable strategies (comply/default/cherry-pick) |
+| NetworkX graph construction | Planned | | Synthetic portfolio generation |
+| Demo harness | Planned | | Three-act stress test narrative |
 
 ## Repository Structure
 
 ```
 actus2026/
-+-- README.md                 # This file
-+-- ifema/                    # IFEMA 1997 formalization
-|   +-- README.md             # IFEMA-specific documentation
-|   +-- ifema-main.l4         # Entry point and state machine
-|   +-- ifema-definitions.l4  # Type definitions (§1)
-|   +-- ifema-section*.l4     # Section-by-section encoding
-|   +-- ifema-regulative.l4   # Deontic rules (MUST/MAY/SHANT)
++-- README.md                           # This file
++-- ifema/                              # IFEMA 1997 L4 formalization
+|   +-- README.md                       # IFEMA-specific documentation
+|   +-- ifema-main.l4                   # Entry point and state machine
+|   +-- ifema-definitions.l4            # Type definitions (§1)
+|   +-- ifema-section*.l4               # Section-by-section encoding
+|   +-- ifema-regulative.l4             # Deontic rules (MUST/MAY/SHANT)
 +-- doc/
-|   +-- specs/                # Design specifications
+|   +-- specs/                          # Design specifications
 |       +-- HOMOICONICITY-SPEC.md
-+-- shock-simulation-spec/    # Stress test design documents
++-- shock-simulation-spec/              # Stress test design documents
++-- source docs and templates/
+|   +-- ifema-1997.pdf                  # Source IFEMA document
+|   +-- trade-confirmation-examples/    # 7 FX trade confirmation samples
++-- simulation/                         # (planned) Python/Mesa/NetworkX
+    +-- ifema_contract/                 # Transpiled IFEMA logic
+    +-- actus_engine/                   # Transpiled ACTUS engine
+    +-- bridge.py                       # ACTUS <-> IFEMA mapping
+    +-- mesa_agent.py                   # Bank agents with strategies
+    +-- network.py                      # Graph construction
+    +-- simulate.py                     # Main entry point
+```
+
+Related repositories:
+
+```
+l4-ide/jl4-core/libraries/actus*.l4    # ACTUS L4 library (ships with jl4-cli)
+actusfrf/                               # ACTUS reference implementation
+  +-- actus-dictionary/                 # Canonical term definitions (JSON)
+  +-- actus-tests/                      # Reference test cases
+  +-- actus-techspecs/                  # Formal specification (LaTeX)
+  +-- actus-service/                    # Java REST service
 ```
 
 ## Getting Started
@@ -328,6 +504,7 @@ actus2026/
 - L4 toolchain (`jl4-cli`)
 - Python 3.10+ with Mesa and NetworkX (for simulation)
 - Optional: Graphviz for visualization
+- Optional: ACTUS Docker stack for cross-validation
 
 ### Running the Formalization
 
@@ -346,12 +523,24 @@ jl4-cli --visualize ifema/ifema-main.l4 -o ifema-states.svg
 python simulation/simulate.py --banks 8 --contracts-per-bank 5 --seed 42
 ```
 
+### Cross-Validating Against ACTUS Reference
+
+```bash
+# Start ACTUS services via Docker
+cd actusfrf/actus-docker-networks
+docker compose -f quickstart-docker-actus-rf20.yml up
+
+# Compare L4 FXOUT results against Java service
+# (tooling planned)
+```
+
 ## References
 
 - [IFEMA 1997](https://www.newyorkfed.org/fxc/annualreports/ar1997/ifema.html) - Source document
 - [IFEMA Guide](https://www.newyorkfed.org/medialibrary/microsites/fmlg/files/ifemagui.pdf) - Commentary and guidance
 - [L4 Language](https://github.com/smucclaw/l4-ide) - The L4 toolchain
 - [ACTUS](https://www.actusfrf.org/) - Algorithmic Contract Types Unified Standards
+- [ACTUS Technical Specification](https://www.actusfrf.org/algorithmic-standard) - Formal contract type definitions
 - [FIBO](https://spec.edmcouncil.org/fibo/) - Financial Industry Business Ontology
 - [Mesa](https://mesa.readthedocs.io/) - Agent-based modeling in Python
 - [NetworkX](https://networkx.org/) - Network analysis in Python
