@@ -161,9 +161,103 @@ ACTUS event types:                        IFEMA provisions:
 
 When the ACTUS engine transitions a contract to `DF` or fires a `CE` event, that maps to IFEMA's `EventOfDefault`, and the IFEMA legal logic takes over -- determining close-out rights, netting obligations, cherry-picking detection, and settlement calculations. The ACTUS `STD` payoff calculation and IFEMA §5.1(b) liquidation arithmetic are two views of the same operation -- the PoC can cross-validate results between them.
 
-### Type Unification
+### Three-Way Type Alignment: L4 IFEMA / ACTUS / FIBO
 
-The two L4 encodings define overlapping types (IFEMA's `Currency` vs ACTUS's `ACTUS Currency`, etc.). For the PoC, these are structurally similar enough that a trivial adapter at the Python layer suffices -- no need to unify the L4 types themselves. The important alignment is semantic: ACTUS `TD` = IFEMA close-out, ACTUS `STD` = IFEMA netting, ACTUS `CE` = IFEMA Event of Default.
+The three systems model the same financial domain from different angles. FIBO provides the ontological vocabulary (OWL/RDF), ACTUS provides the cash flow computation engine (algorithmic contract types), and L4 IFEMA provides the legal consequence logic (deontic state machines). Pete Rivett's `ACTUS-examples.ttl` in the FIBO repo demonstrates the FIBO-ACTUS bridge using a real HSBC/Infosonics FX master agreement from SEC EDGAR.
+
+#### Contract Structure
+
+| Concept | L4 IFEMA (`ifema/*.l4`) | ACTUS (`actus*.l4` + JSON) | FIBO (OWL/RDF) |
+|---------|------------------------|---------------------------|----------------|
+| Master agreement | Implicit (the whole encoding) | Implicit (contract type rules) | `ForeignExchangeMasterAgreement` |
+| FX transaction | `FXTransaction` | `FXOUT Terms` / `FXOUT` type | `CurrencyForwardOutright` or `CurrencySpotContract` |
+| FX swap | (not yet encoded) | (FXOUT covers outrights) | `CurrencySpotForwardSwap` (spot + forward legs) |
+| Swap leg | (individual obligations) | (implicit in two-amount structure) | `hasLeg` property linking to `CurrencySpotContract` |
+| Confirmation | `Confirmation` (§2.3) | (not modeled) | (document instance linked to transaction) |
+
+#### Parties and Roles
+
+| Concept | L4 IFEMA | ACTUS | FIBO |
+|---------|----------|-------|------|
+| Party identity | `Party` (name, jurisdiction, offices) | `CPID` (counterparty ID string) | `ContractParty` → `Counterparty`, linked via LEI |
+| Party role in contract | `IFEMAParty` (PartyA / PartyB) | `Contract Role` (RPA / RPL) | `SwapParty`, with `isPlayedBy` linking to legal entity |
+| Buyer / seller | Determined per-transaction by who delivers what | `RPA` = receive asset, `RPL` = pay asset | `ContractPrincipal` / `Counterparty` |
+| Designated office | `DesignatedOffice` (name, location) | (not modeled) | (implicit in party) |
+| Credit support provider | `CreditSupportProvider` | (not modeled) | `DerivativeCreditSupportAgreement` subordinate to master |
+
+#### Financial Terms
+
+| Concept | L4 IFEMA | ACTUS | FIBO |
+|---------|----------|-------|------|
+| Currency | `Currency` (USD, EUR, GBP...) | `ACTUS Currency` (`ACTUS USD`...) | `fibo-fnd-acc-4217:USD` (ISO 4217 OWL individuals) |
+| Amount leg 1 | `boughtAmount` / `soldAmount` | `notionalPrincipal` (`NT`) | Implicit in ExchangeRate + `cmns-qtu:hasQuantityValue` |
+| Amount leg 2 | (via second obligation) | `notionalPrincipal2` (`NT2`) | Implicit in composition structure |
+| Exchange rate | Implicit (ratio of amounts) | `exchangeRate` | `hasSpotExchangeRate` / `hasForwardExchangeRate` |
+| Value / maturity date | `valueDate` (in `FXTransaction`) | `maturityDate` | `hasEffectiveDate` |
+| Trade date | `tradeDate` | `contractDealDate` | `hasDateOfIssuance` / `hasExecutionDate` |
+| Day count convention | (not modeled; uses calendar days) | `Day Count Convention` (AA, A360, A365...) | (in interest rate ontology) |
+| Settlement type | `isCashSettled` boolean | `deliverySettlement` ("S" or "D") | Implicit in contract type (spot = delivery, forward = either) |
+
+#### Netting and Settlement
+
+| Concept | L4 IFEMA | ACTUS | FIBO |
+|---------|----------|-------|------|
+| Settlement netting | `ifema-section3-settlement-netting.l4` | (master agreement level) | `ForeignExchangeSettlementNettingProvision` |
+| Novation netting | Modeled (§3.3) | (not modeled) | Subtype of `SettlementNettingProvision` |
+| Close-out netting | `ifema-section5-closeout.l4` (full calculation) | `TD` (Termination) event payoff | `CloseOutNettingProvision` |
+| Settlement payment | `SettlementPayment` (payer, payee, amount) | `STD` event payoff | (implied by netting provisions) |
+| Set-off against collateral | `SetOffResult` (§5.2) | (not modeled) | `DerivativeCreditSupportAgreement` |
+| General set-off | `GeneralSetOffRight` (§5.8) | (not modeled) | (general contract right) |
+
+#### Default and Termination
+
+| Concept | L4 IFEMA | ACTUS | FIBO |
+|---------|----------|-------|------|
+| Default event | `EventOfDefault` with 13 typed variants | `CE` (Credit Event) + `DF` performance state | `FailureToPay`, `MasterAgreementEarlyTerminationRight` |
+| Payment default | `PaymentDefault` (§5(i)(A)) | `DQ` (Delinquent) → `DF` (Default) | `FailureToPay` with `hasGracePeriod "P2D"` |
+| Insolvency | `VoluntaryInsolvencyProceeding`, `InvoluntaryInsolvencyProceeding` | (not modeled at this granularity) | (general credit event types) |
+| Cross-default | `CrossDefault` (§5(x)) | (not modeled) | (not explicitly in current FIBO) |
+| Cure period | `WITHIN 2` in deontic rules (L4 models as time-bounded obligation) | (not modeled) | `hasGracePeriod` with `xsd:duration` |
+| Automatic close-out | `triggers automatic close out` (insolvency events) | (not modeled) | (implicit in early termination provisions) |
+| Contract performance | Implicit in state machine (Active/Suspended/Defaulted/Terminated) | `Contract Performance` (PF/DL/DQ/DF/MA/TE) | (contract status) |
+| Force majeure | `ifema-section6-force-majeure.l4` | (not modeled) | (not in derivatives ontology) |
+
+#### Behavioral Modeling (L4's Unique Contribution)
+
+| Concept | L4 IFEMA | ACTUS | FIBO |
+|---------|----------|-------|------|
+| Deontic modality | `MUST` / `MAY` / `SHANT` per provision | (not modeled -- cash flows are deterministic) | (not modeled -- ontology is descriptive) |
+| Compliance vs violation | `HENCE` (comply) / `LEST` (violate) branching | (not modeled) | (not modeled) |
+| Strategic choice | Agent chooses HENCE or LEST at each decision point | (not applicable) | (not applicable) |
+| Cherry-picking detection | Portfolio-level "all but not less than all" rule | (not modeled) | (not modeled) |
+| Consequence tracing | Full audit trail citing specific provisions | (event sequence with payoffs) | (inference via ontological reasoning) |
+| Potential vs actual events | Naturally modeled: `MAY DO X` is potential; `DOES X` is actual | (not distinguished) | Pete's open question: "not really an event until it happens" |
+
+#### What Each System Does Best
+
+| Strength | System |
+|----------|--------|
+| "What kind of contract is this?" | **FIBO** -- ontological classification, regulatory jurisdiction |
+| "What cash flows does it generate?" | **ACTUS** -- POF/STF functions, schedule generation, mark-to-market |
+| "What happens when someone breaks the rules?" | **L4** -- deontic logic, HENCE/LEST branching, consequence tracing |
+| "What are the legal options on default?" | **L4** -- enumerates all contractually defined options at each state |
+| "Who regulates the parties?" | **FIBO** -- LEI linkage, jurisdiction mapping, regulatory relationships |
+| "What is the net exposure?" | **ACTUS** -- STD settlement calculation, VaR |
+| "Does the close-out amount include interest?" | **Both L4 and ACTUS** -- cross-validatable (IFEMA §5.1(b) vs ACTUS STD payoff) |
+
+#### Pete's Open Questions (from ACTUS-examples.ttl)
+
+Pete Rivett flagged several modeling challenges in his FIBO/ACTUS example that L4 naturally addresses:
+
+1. **"Not really an event until it happens"** -- FIBO's `FailureToPay` class seems intended for actual occurrences, but contracts define *potential* events. L4 solves this: `MAY DO IssueCloseOutNotice` is potential; when an agent takes the action, it becomes actual.
+
+2. **"Unclear from ontology if this is for the buying or the selling currency"** -- FIBO's `hasQuantityValue` is ambiguous about which leg. L4 and ACTUS are both explicit: L4 parameterizes both legs (`firstCcy firstAmt secondCcy secondAmt`), ACTUS has `NT` and `NT2`.
+
+3. **"Is the period valid without a start or end date?"** -- Grace periods need anchoring. L4's `WITHIN 2` is relative to the obligation's due date, making the cure window unambiguous.
+
+4. **"We may need to introduce a class for potential events"** -- L4's deontic operators (`MUST`, `MAY`) inherently distinguish potential from actual. A `MUST` obligation that times out triggers the `LEST` branch; one that's performed triggers `HENCE`.
+
+For the PoC, the three type systems are structurally similar enough that trivial adapters at the Python layer suffice -- no need to unify the L4 types with FIBO OWL or merge the ACTUS and IFEMA L4 encodings. The important alignment is semantic, and the table above documents it.
 
 ## The Stress Test: Left of Boom, Boom, Right of Boom
 
