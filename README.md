@@ -405,9 +405,42 @@ Without L4, the simulation can model cash flows (ACTUS) and classify instruments
 3. **Consequence tracing** -- audit trail showing *why* the net settlement is $3.7M, citing specific IFEMA provisions
 4. **Violation detection** -- identifying when a party's actions violate contractual requirements (selective performance vs. "all but not less than all")
 
-## Transpilation: L4 to Python/Mesa
+## Integration: L4 to Python/Mesa via awesome-actus-lib
 
-Both the ACTUS library and the IFEMA encoding transpile to Python for direct integration with Mesa. The transpilation has three layers:
+### The awesome-actus-lib Python Bridge
+
+The [awesome-actus-library](https://documentation.actusfrf.org/docs/awesome-actus-lib/awesome-actus-library) provides a **Python-native interface** to the ACTUS simulation backend. This significantly simplifies our architecture: instead of transpiling both L4 codebases to Python, we only transpile the IFEMA legal logic and use awesome-actus-lib for cash flow calculations.
+
+```
+                    awesome-actus-lib (Python)
+                         |
+                         v
+                    ACTUS Java backend
+                    (POF/STF functions,
+                     FXOUT evaluation,         L4 IFEMA (transpiled to Python)
+                     schedule generation)       (state machine, close-out,
+                         |                       cherry-picking, netting)
+                         |                              |
+                         +----------+-------------------+
+                                    |
+                                    v
+                              Mesa / NetworkX
+                              (agent decisions,
+                               graph topology,
+                               cascades)
+```
+
+The awesome-actus-lib handles:
+- Contract definition and validation against ACTUS business rules
+- Connection to the Java-based ACTUS simulation engine
+- Event-based analysis (income, value, liquidity metrics)
+- Portfolio-level modeling with risk factor integration
+
+This means we **don't need to transpile** the L4 ACTUS library (`actus*.l4`) to Python -- the canonical Java implementation is already accessible from Python. The L4 ACTUS library remains valuable for type-checking and cross-validation, but the simulation calls the real ACTUS engine.
+
+### What We Do Transpile: IFEMA Legal Logic
+
+Only the IFEMA encoding needs transpilation to Python, in three layers:
 
 ### Layer 1: Types --> Python dataclasses
 
@@ -422,19 +455,12 @@ L4:  DECLARE CurrencyObligation HAS        Python:  @dataclass
                                                 value_date: date
 ```
 
-This applies to both ACTUS types (`FXOUT Terms`, `Contract Event`, `Contract State`) and IFEMA types (`EventOfDefault`, `CloseOutAmount`, `LiquidationResult`).
+IFEMA types: `EventOfDefault`, `CloseOutAmount`, `LiquidationResult`, `CurrencyObligation`, etc.
 
 ### Layer 2: Constitutive functions --> Pure Python functions
 
 L4 `GIVEN ... GIVETH ... MEANS` blocks become calculation functions. These translate nearly 1:1 because L4's constitutive logic is already functional -- no state mutation, no deontic modality.
 
-From ACTUS:
-- `POF_IED`, `POF_IP`, `POF_MD` -- payoff functions for each event type
-- `STF_IED`, `STF_IP`, `STF_MD` -- state transition functions
-- `year fraction`, `accrued interest for period` -- day count calculations
-- `FXOUT pay event`, `FXOUT receive event` -- FX cash flow generation
-
-From IFEMA:
 - `calculate close out amount` -- per-obligation close-out with interest
 - `calculate closing gain loss` -- net gain/loss per value date
 - `calculate liquidation` -- aggregate netting into single settlement
@@ -459,7 +485,7 @@ class BankAgent(mesa.Agent):
             contract.execute(chosen)                     # L4 maps consequences
 ```
 
-### Transpilation output structure
+### Simulation output structure
 
 ```
 simulation/
@@ -468,14 +494,8 @@ simulation/
     types.py             <-- Layer 1: IFEMA DECLARE blocks
     calculations.py      <-- Layer 2: IFEMA constitutive functions
     state_machine.py     <-- Layer 3: IFEMA regulative provisions
-  actus_engine/
-    __init__.py
-    types.py             <-- Layer 1: ACTUS DECLARE blocks
-    payoff.py            <-- Layer 2: POF functions
-    state_transition.py  <-- Layer 2: STF functions
-    fx.py                <-- Layer 2: FXOUT evaluation
-    daycount.py          <-- Layer 2: year fraction calculations
-  bridge.py              <-- ACTUS CE <-> IFEMA EventOfDefault mapping
+  actus_bridge.py        <-- awesome-actus-lib wrapper (FXOUT contracts, CE events)
+  ifema_actus_bridge.py  <-- ACTUS CE <-> IFEMA EventOfDefault mapping
   mesa_agent.py          <-- Mesa BankAgent with pluggable strategies
   network.py             <-- NetworkX graph construction
   simulate.py            <-- Main entry point
@@ -558,13 +578,13 @@ L4 represents contracts as **automata** (bottom-up, behavioral). ACTUS and FIBO 
 | Schedule generation | Done | `l4-ide: actus-schedule.l4` | |
 | POF/STF functions | Done | `l4-ide: actus.l4` | IED, IP, MD, PR |
 | **Integration & Simulation** | | | |
-| ACTUS-IFEMA type unification | Planned | | Shared types or mapping layer |
-| ACTUS CE to IFEMA EOD bridge | Planned | | Credit Event triggers default logic |
+| awesome-actus-lib integration | Planned | `simulation/actus_bridge.py` | Python interface to ACTUS Java backend |
+| ACTUS CE to IFEMA EOD bridge | Planned | `simulation/ifema_actus_bridge.py` | Credit Event triggers default logic |
 | Portfolio-level netting rules | Planned | | Anti-cherry-picking sweep |
-| L4 to Python transpilation | Planned | | Both ACTUS and IFEMA |
-| Mesa BankAgent | Planned | | Pluggable strategies (comply/default/cherry-pick) |
-| NetworkX graph construction | Planned | | Synthetic portfolio generation |
-| Demo harness | Planned | | Three-act stress test narrative |
+| IFEMA L4 to Python transpilation | Planned | `simulation/ifema_contract/` | Legal logic only (ACTUS via awesome-actus-lib) |
+| Mesa BankAgent | Planned | `simulation/mesa_agent.py` | Pluggable strategies (comply/default/cherry-pick) |
+| NetworkX graph construction | Planned | `simulation/network.py` | Synthetic portfolio generation |
+| Demo harness | Planned | `simulation/simulate.py` | Three-act stress test narrative |
 
 ## Repository Structure
 
@@ -585,9 +605,9 @@ actus2026/
 |   +-- ifema-1997.pdf                  # Source IFEMA document
 |   +-- trade-confirmation-examples/    # 7 FX trade confirmation samples
 +-- simulation/                         # (planned) Python/Mesa/NetworkX
-    +-- ifema_contract/                 # Transpiled IFEMA logic
-    +-- actus_engine/                   # Transpiled ACTUS engine
-    +-- bridge.py                       # ACTUS <-> IFEMA mapping
+    +-- ifema_contract/                 # Transpiled IFEMA legal logic
+    +-- actus_bridge.py                 # awesome-actus-lib wrapper
+    +-- ifema_actus_bridge.py           # ACTUS CE <-> IFEMA EOD mapping
     +-- mesa_agent.py                   # Bank agents with strategies
     +-- network.py                      # Graph construction
     +-- simulate.py                     # Main entry point
@@ -648,6 +668,7 @@ docker compose -f quickstart-docker-actus-rf20.yml up
 - [L4 Language](https://github.com/smucclaw/l4-ide) - The L4 toolchain
 - [ACTUS](https://www.actusfrf.org/) - Algorithmic Contract Types Unified Standards
 - [ACTUS Technical Specification](https://www.actusfrf.org/algorithmic-standard) - Formal contract type definitions
+- [awesome-actus-library](https://documentation.actusfrf.org/docs/awesome-actus-lib/awesome-actus-library) - Python interface to ACTUS simulation backend
 - [FIBO](https://spec.edmcouncil.org/fibo/) - Financial Industry Business Ontology
 - [Mesa](https://mesa.readthedocs.io/) - Agent-based modeling in Python
 - [NetworkX](https://networkx.org/) - Network analysis in Python
