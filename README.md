@@ -274,12 +274,12 @@ For the PoC, the three type systems are structurally similar enough that trivial
 
 ## The Stress Test: Left of Boom, Boom, Right of Boom
 
-### Act 1: Left of Boom -- Network Formation
+### Act 1: Left of Boom -- Network Formation (Mark)
 
-Generate a simulated network of banks connected by IFEMA-governed FX contracts:
+Mark generates the interbank network using awesome-actus-lib: a set of banks connected by IFEMA-governed FX contracts with realistic portfolios. We build on his output to layer in the legal logic.
 
 ```
-Generating interbank FX network...
+Generating interbank FX network (awesome-actus-lib)...
   Bank_0 (capital: $2.4B, jurisdiction: New York)
   Bank_1 (capital: $1.8B, jurisdiction: London)
   ...
@@ -579,11 +579,12 @@ L4 represents contracts as **automata** (bottom-up, behavioral). ACTUS and FIBO 
 | POF/STF functions | Done | `l4-ide: actus.l4` | IED, IP, MD, PR |
 | **Integration & Simulation** | | | |
 | awesome-actus-lib integration | Planned | `simulation/actus_bridge.py` | Python interface to ACTUS Java backend |
+| Network generation (awesome-actus-lib) | Planned (Mark) | | Bank network + FX portfolios via awesome-actus-lib |
 | ACTUS CE to IFEMA EOD bridge | Planned | `simulation/ifema_actus_bridge.py` | Credit Event triggers default logic |
 | Portfolio-level netting rules | Planned | | Anti-cherry-picking sweep |
 | IFEMA L4 to Python transpilation | Planned | `simulation/ifema_contract/` | Legal logic only (ACTUS via awesome-actus-lib) |
 | Mesa BankAgent | Planned | `simulation/mesa_agent.py` | Pluggable strategies (comply/default/cherry-pick) |
-| NetworkX graph construction | Planned | `simulation/network.py` | Synthetic portfolio generation |
+| NetworkX graph construction | Planned | `simulation/network.py` | Graph topology from Mark's generated network |
 | Demo harness | Planned | `simulation/simulate.py` | Three-act stress test narrative |
 
 ## Repository Structure
