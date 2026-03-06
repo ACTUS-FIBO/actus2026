@@ -40,27 +40,40 @@ The simulation aims to answer one key question per facet:
 2. **Cash flows (ACTUS):** Can we estimate (pre-default) the value at risk for each bank's FX portfolio, and visualize exposures at system scale?
 3. **Regulatory (FIBO):** Can we identify all global regulators implicated in a default event, including bank-regulator mappings and aggregate exposure amounts?
 
-## Three Codebases, One Simulation
+## Four Codebases, One Simulation
 
-The simulation draws on three separate L4-related codebases plus the ACTUS reference implementation:
+The simulation draws on four codebases, each maintained by different team members:
 
 ```
-actus2026/ifema/*.l4                            IFEMA legal logic
-  |                                             (state machine, close-out,
-  |  CE (Credit Event) triggers                  deontic rules, netting)
+actus2026/ifema/*.l4                            IFEMA legal logic (Meng)
+  |                                             state machine, close-out,
+  |  CE (Credit Event) triggers                 deontic rules, netting
   |  EventOfDefault                                     |
   v                                                     |
-l4-ide/jl4-core/libraries/actus*.l4             ACTUS cash flow engine
-  |                                             (POF/STF functions, FXOUT
-  |  validates against                           terms, schedules)
+l4-ide/jl4-core/libraries/actus*.l4             ACTUS cash flow engine (Meng)
+  |                                             POF/STF functions, FXOUT
+  |  validates against                          terms, schedules
   v                                                     |
-actusfrf/                                               |  transpile both
-  +-- actus-dictionary/  (canonical terms)              |  to Python
+actusfrf/                                               |
+  +-- actus-dictionary/  (canonical terms)              |
   +-- actus-tests/       (reference test cases)         |
-  +-- actus-techspecs/   (formal specification)         v
-  +-- actus-service/     (Java REST service)    Mesa/NetworkX simulation
-                                                (agent decisions, graph
-                                                 topology, cascades)
+  +-- actus-techspecs/   (formal specification)         |  transpile / bridge
+  +-- actus-service/     (Java REST service)            |  to Python
+                                                        |
+edmcouncil/fibo/                                        |
+  +-- ACTUS/             FIBO-ACTUS bridge (Pete/Elisa) |
+  |   ACTUSTaxonomy.rdf  contract types mapped to FIBO  |
+  |   ACTUSContractTerms.rdf  data dictionary in OWL    |
+  |   ACTUS-examples.ttl FX swap example (SEC EDGAR)    |
+  +-- DER/               Derivatives ontology           |
+  |   CurrencyContracts.rdf  FX class hierarchy         |
+  |   DerivativesMasterAgreements.rdf  IFEMA/ISDA       |
+  +-- FND/               Foundations                    |
+  |   Agreements/Contracts  parties, obligations        |
+  +-- FBC/               Financial Business             v
+      DebtAndEquities/CreditEvents  FailureToPay  Mesa/NetworkX simulation
+                                                  (agent decisions, graph
+                                                   topology, cascades)
 ```
 
 ### ACTUS L4 Library (`l4-ide/jl4-core/libraries/actus*.l4`)
