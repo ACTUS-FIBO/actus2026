@@ -277,17 +277,19 @@ For the PoC, the three type systems are structurally similar enough that trivial
 
 ### Act 1: Left of Boom -- Network Formation (Mark)
 
-Mark generates the interbank network using awesome-actus-lib: a set of banks connected by IFEMA-governed FX contracts with realistic portfolios. We build on his output to layer in the legal logic.
+Mark generates the interbank network using awesome-actus-lib: a mix of federal and state-chartered banks, potentially spanning multiple US states, connected by IFEMA-governed FX contracts with realistic portfolios. The regulatory diversity is deliberate -- it exercises the FIBO regulatory mapping (competency question #3: "which regulators are implicated?") by ensuring the network includes banks under different regulatory regimes (OCC, Fed, FDIC, state banking departments). We build on his output to layer in the legal logic.
 
 ```
 Generating interbank FX network (awesome-actus-lib)...
-  Bank_0 (capital: $2.4B, jurisdiction: New York)
-  Bank_1 (capital: $1.8B, jurisdiction: London)
+  Bank_0 (federal, OCC-regulated, capital: $2.4B, New York)
+  Bank_1 (state-chartered, NYDFS-regulated, capital: $1.8B, New York)
+  Bank_2 (federal, OCC-regulated, capital: $1.2B, California)
   ...
-  Bank_7 (capital: $0.9B, jurisdiction: Tokyo)
+  Bank_7 (state-chartered, IDFPR-regulated, capital: $0.9B, Illinois)
 
 Generated 20 IFEMA agreements with 47 FX transactions
 Network: 8 nodes, 20 edges, avg degree 5.0
+Regulators implicated: OCC, Fed, FDIC, NYDFS, DBO, IDFPR
 ```
 
 Each NetworkX edge carries an instantiated `IFEMAContract` (from L4 types) with `FXTransaction` objects specifying amounts, dates, and exchange rates. Contract state: **Active**.
