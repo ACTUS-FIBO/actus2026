@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
 
-# ------------------------------------------------------------------------------
-# This file is part of the Netting and Clearing Toolkit.
-#
-# The Netting and Clearing Toolkit is free software: you can redistribute it
-# and/ormodify it under the terms of the GNU General Public License as
-# published by the Free Software Foundation, either version 3 of the License, or
-# (at your option) any later version.
-#
-# The Netting and Clearing Toolkit is distributed in the hope that it will be
-# useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with the Netting and Clearing Toolkit.  If not,
-# see <https://www.gnu.org/licenses/>.
-# ------------------------------------------------------------------------------
-# Copyright 2025, Mark D. Flood
-#
-# Author: Mark D. Flood
-# Last revision: 3-Jan-2025
-# ------------------------------------------------------------------------------
-
 import random as rd
 import pandas as pd
 import networkx as nx
