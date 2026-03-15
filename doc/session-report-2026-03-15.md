@@ -12,10 +12,12 @@ In a single session, we delivered a working **L4 Legal API** for the ACTUS compe
 
 **Key deliverables:**
 
-1. **Live REST API** — `findCrossDefaults` deployed at `https://dev.jl4.legalese.com/service/deployments/ifema-cross-defaults/functions/findCrossDefaults/evaluation`
-2. **L4 source** — `ifema/find-cross-defaults.l4`, the executable legal logic (imports from `ifema-definitions.l4`)
+1. **Live REST APIs** — two L4 endpoints deployed at `dev.jl4.legalese.com`:
+   - `findCrossDefaults` — IFEMA §5(x) cross-default detection (`ifema-cross-defaults` deployment)
+   - `computeCloseOutNetting` — IFEMA §5.1(b) close-out netting (`ifema-close-out-netting` deployment)
+2. **L4 source** — `ifema/find-cross-defaults.l4` and `ifema/close-out-netting.l4`, both importing from the IFEMA library
 3. **Python bridge** — `src/py/find_cross_defaults.py`, matching Mark's proposed API signature
-4. **Full pipeline demo** — `src/py/actus_l4_bridge.py`, NetworkX → L4 → ACTUS → close-out netting
+4. **Full pipeline demo** — `src/py/actus_l4_bridge.py`, NetworkX → L4 → ACTUS → L4 → results
 5. **NetworkX demo** — `src/py/demo_networkx_crossdefault.py`, generates network and calls L4
 6. **README overhaul** — first-principles IFEMA walkthrough, API docs, diagrams
 7. **Diagrams** — cross-default cascade diagram, IFEMA state machines, NetworkX visualizations
@@ -37,22 +39,21 @@ find_cross_defaults.py (Python wrapper)
   │  calls L4 REST API (falls back to jl4-cli if service is down)
   │
   ▼
-dev.jl4.legalese.com/service (jl4-service)
-  │  deployed as "ifema-cross-defaults" deployment
-  │  auto-discovered @export function: findCrossDefaults
-  │  accepts JSON, returns JSON — no regex, no parsing
-  │
-  ▼
-find-cross-defaults.l4 (L4 source)
+dev.jl4.legalese.com — deployment: ifema-cross-defaults
+  │  @export findCrossDefaults (find-cross-defaults.l4)
+  │  imports ifema-definitions.l4
   │  IFEMA §5(x) cross-default logic
-  │  type-checked, executable specification
-  │  threshold comparison + party matching + transaction collection
   │
   ▼
 actus_l4_bridge.py (full pipeline)
   │  takes cross-defaulted transaction IDs
   │  calls ACTUS Docker service (localhost:8083) for FXOUT cash flows
-  │  computes IFEMA §5.1(b) close-out netting
+  │
+  ▼
+dev.jl4.legalese.com — deployment: ifema-close-out-netting
+  │  @export computeCloseOutNetting (close-out-netting.l4)
+  │  imports ifema-section5-closeout.l4, ifema-definitions.l4
+  │  IFEMA §5.1(b) close-out netting per currency
   │
   ▼
 Result: net settlement amounts per currency
@@ -210,7 +211,8 @@ The README now walks through:
 | `7679092` | Fix Python wrapper error handling for Mark's environment |
 | `e2eda28` | Add ACTUS-L4 bridge: full stress test pipeline |
 | *(post-submission)* | |
-| `...`     | Refactor find-cross-defaults.l4: import ifema-definitions, move to ifema/ |
+| `18ca361` | Refactor find-cross-defaults.l4: import ifema-definitions, move to ifema/ |
+| `7fe63dd` | Add L4 close-out netting endpoint (IFEMA §5.1(b)) |
 
 ---
 
@@ -222,15 +224,14 @@ The README now walks through:
 
 - **~~jl4-cli batch JSON output~~** ✅: PR 848 merged, adding `--json` flag to jl4-cli batch mode.
 
-### Remaining
+- **~~Close-out netting in L4~~** ✅: New `ifema/close-out-netting.l4` with `@export computeCloseOutNetting`. Accepts signed ACTUS payoff events with perspective flag, classifies into NDP receivables/payables, aggregates per currency, nets per §5.1(b)(iii). Deployed as `ifema-close-out-netting` at `dev.jl4.legalese.com`. Python bridge (`actus_l4_bridge.py`) updated to call L4 endpoint with Python fallback. Pipeline is now NetworkX → L4 → ACTUS → L4 → results.
 
-- **Close-out netting in L4:** The netting calculation in `actus_l4_bridge.py` is in Python. The logic already exists in L4 (`ifema-section5-closeout.l4`) and should be deployed as a second `@export` endpoint.
+### Remaining
 
 ### Next endpoints to deploy
 
 | Function | IFEMA Section | Source |
 |----------|--------------|--------|
-| Close-out netting / liquidation | §5.1(b) | `ifema/ifema-section5-closeout.l4` |
 | Cherry-picking detection | §5.1(a) "all but not less than all" | `ifema/ifema-main.l4` |
 | Settlement payment determination | §5.4 | `ifema/ifema-section5-closeout.l4` |
 | Force majeure handling | §6 | `ifema/ifema-section6-force-majeure.l4` |
@@ -258,7 +259,7 @@ Step 3: L4 cross-default detection (IFEMA §5(x))
 Step 4: ACTUS cash flow computation for affected transactions
   24 events computed (12 contracts × 2 currency legs)
 
-Step 5: Close-out netting (IFEMA §5.1(b))
+Step 5: L4 close-out netting (IFEMA §5.1(b))
   GBP: NDP receivable 18M, payable 19M, net -1M (NDP pays)
   USD: NDP receivable 24M, payable 22.5M, net +1.4M (NDP receives)
 ```

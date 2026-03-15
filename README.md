@@ -231,8 +231,8 @@ In the stress test simulation, the flow is:
 3. L4 determines legal consequences:
    └─ find_cross_defaults() identifies the cascade
       (this endpoint)
-   └─ close-out netting calculates net settlement amounts
-      (ifema-section5-closeout.l4 — next endpoint)
+   └─ computeCloseOutNetting() calculates net settlement amounts
+      (close-out-netting.l4 — live)
    └─ cherry-picking detection validates "all but not less than all"
       (ifema-main.l4 state machine — next endpoint)
 4. FIBO maps implicated regulators via SPARQL
@@ -248,7 +248,7 @@ The cross-default endpoint is the first of several L4 functions that will be dep
 | Function                         | IFEMA Section                       | Status                      |
 |----------------------------------|-------------------------------------|-----------------------------|
 | `findCrossDefaults`              | §5(x) cross-default detection       | **Live**                    |
-| Close-out netting / liquidation  | §5.1(b)                             | Encoded, deployment pending |
+| `computeCloseOutNetting`         | §5.1(b) close-out netting           | **Live**                    |
 | Cherry-picking detection         | §5.1(a) "all but not less than all" | Encoded, deployment pending |
 | Force majeure handling           | §6                                  | Encoded, deployment pending |
 | Settlement payment determination | §5.4                                | Encoded, deployment pending |
@@ -849,7 +849,7 @@ L4 represents contracts as **automata** (bottom-up, behavioral). ACTUS and FIBO 
 | Network generation             | Done               | `src/py/fxnet.py`                            | Barabasi-Albert + periphery (Mark)                |
 | awesome-actus-lib integration  | Planned            | `simulation/actus_bridge.py`                 | Python interface to ACTUS Java backend            |
 | ACTUS CE to IFEMA EOD bridge   | Planned            | `simulation/ifema_actus_bridge.py`           | Credit Event triggers default logic               |
-| Close-out netting API          | Pending deployment | `ifema/ifema-section5-closeout.l4`           | Logic encoded, needs @export wrapper              |
+| Close-out netting API          | **Done**           | `ifema/close-out-netting.l4`                 | Live at dev.jl4.legalese.com                      |
 | Cherry-picking detection API   | Pending deployment | `ifema/ifema-main.l4`                        | Logic encoded, needs @export wrapper              |
 | Mesa BankAgent                 | Planned            | `simulation/mesa_agent.py`                   | Pluggable strategies (comply/default/cherry-pick) |
 | Demo harness                   | Planned            | `simulation/simulate.py`                     | Three-act stress test narrative                   |
@@ -870,6 +870,7 @@ actus2026/
 |   +-- ifema-section*.l4               # Section-by-section encoding
 |   +-- ifema-regulative.l4             # Deontic rules (MUST/MAY/SHANT)
 |   +-- find-cross-defaults.l4         # Cross-default API (@export, imports ifema-definitions)
+|   +-- close-out-netting.l4           # Netting API (@export, imports ifema-section5-closeout)
 |   +-- output/                         # Generated state diagrams (SVG/DOT)
 +-- doc/
 |   +-- specs/                          # Design specifications
