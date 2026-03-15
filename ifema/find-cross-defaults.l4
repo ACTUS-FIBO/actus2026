@@ -225,59 +225,59 @@ GIVETH A BOOLEAN
 -- MA-3 (BankB-BankC, threshold 200000): NOT involved (BankA not a party)
 -- Expected: TX-3, TX-4 (transactions under MA-2)
 
-DECIDE `test agmt 1` IS AgreementSummary WITH
+`test agmt 1` MEANS AgreementSummary WITH
     agreementId IS "MA-1"
     partyA IS "BankA"
     partyB IS "BankB"
     threshold IS 100000
 
-DECIDE `test agmt 2` IS AgreementSummary WITH
+`test agmt 2` MEANS AgreementSummary WITH
     agreementId IS "MA-2"
     partyA IS "BankA"
     partyB IS "BankC"
     threshold IS 50000
 
-DECIDE `test agmt 3` IS AgreementSummary WITH
+`test agmt 3` MEANS AgreementSummary WITH
     agreementId IS "MA-3"
     partyA IS "BankB"
     partyB IS "BankC"
     threshold IS 200000
 
-DECIDE `test agreements` IS LIST `test agmt 1`, `test agmt 2`, `test agmt 3`
+`test agreements` MEANS LIST `test agmt 1`, `test agmt 2`, `test agmt 3`
 
-DECIDE `test tx 1` IS TransactionSummary WITH
+`test tx 1` MEANS TransactionSummary WITH
     transactionId IS "TX-1"
     agreementId IS "MA-1"
     amount IS 500000
 
-DECIDE `test tx 2` IS TransactionSummary WITH
+`test tx 2` MEANS TransactionSummary WITH
     transactionId IS "TX-2"
     agreementId IS "MA-1"
     amount IS 300000
 
-DECIDE `test tx 3` IS TransactionSummary WITH
+`test tx 3` MEANS TransactionSummary WITH
     transactionId IS "TX-3"
     agreementId IS "MA-2"
     amount IS 400000
 
-DECIDE `test tx 4` IS TransactionSummary WITH
+`test tx 4` MEANS TransactionSummary WITH
     transactionId IS "TX-4"
     agreementId IS "MA-2"
     amount IS 200000
 
-DECIDE `test tx 5` IS TransactionSummary WITH
+`test tx 5` MEANS TransactionSummary WITH
     transactionId IS "TX-5"
     agreementId IS "MA-3"
     amount IS 600000
 
-DECIDE `test transactions` IS LIST `test tx 1`, `test tx 2`, `test tx 3`, `test tx 4`, `test tx 5`
+`test transactions` MEANS LIST `test tx 1`, `test tx 2`, `test tx 3`, `test tx 4`, `test tx 5`
 
-DECIDE `test default` IS DefaultEventSummary WITH
+`test default` MEANS DefaultEventSummary WITH
     transactionId IS "TX-1"
     defaultingParty IS "BankA"
     amount IS 75000
 
-DECIDE `test input` IS CrossDefaultInput WITH
+`test input` MEANS CrossDefaultInput WITH
     agreements IS `test agreements`
     transactions IS `test transactions`
     dflt IS `test default`
@@ -286,12 +286,12 @@ DECIDE `test input` IS CrossDefaultInput WITH
 #EVAL findCrossDefaults `test input`
 
 -- Scenario 2: Higher default amount triggers more cross-defaults
-DECIDE `test default high` IS DefaultEventSummary WITH
+`test default high` MEANS DefaultEventSummary WITH
     transactionId IS "TX-1"
     defaultingParty IS "BankA"
     amount IS 150000
 
-DECIDE `test input high` IS CrossDefaultInput WITH
+`test input high` MEANS CrossDefaultInput WITH
     agreements IS `test agreements`
     transactions IS `test transactions`
     dflt IS `test default high`

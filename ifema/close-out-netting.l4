@@ -1,0 +1,264 @@
+-- =============================================================================
+-- IFEMA §5.1(b) Close-Out Netting API
+-- =============================================================================
+-- Given ACTUS cash flow events for cross-defaulted transactions,
+-- compute close-out netting per IFEMA §5.1(b)(iii):
+--   "The Non-Defaulting Party shall aggregate [all Close-Out Amounts]
+--    so that all such amounts are netted into a single liquidated amount
+--    payable by one Party to the other."
+--
+-- This module provides a simplified API for the netting calculation,
+-- accepting ACTUS-style payoff events and returning net settlement
+-- amounts per currency. It imports the full IFEMA type system and
+-- the §5 close-out logic.
+--
+-- API: computeCloseOutNetting(input)
+--   Input:  NettingInput (defaulting party, list of payoff events)
+--   Output: LIST OF CurrencyNetting (net per currency)
+-- =============================================================================
+
+IMPORT `ifema-definitions`
+IMPORT `ifema-section5-closeout`
+
+§ `Close-Out Netting API`
+
+-- =============================================================================
+§§ `API Boundary Types`
+-- =============================================================================
+-- These types match the shape of ACTUS cash flow output, simplified
+-- for JSON serialization over the REST API.
+
+-- A single payoff event from ACTUS, tagged with perspective.
+-- Maps to an individual maturity/settlement event returned by ACTUS
+-- for an FXOUT contract.
+--
+-- The `payoff` field is SIGNED, matching ACTUS convention:
+--   positive = contract holder receives this amount
+--   negative = contract holder pays this amount
+-- The `isFromDefaultingPerspective` flag indicates whose contract role
+-- generated this payoff.
+--
+-- See ifema-definitions.l4: CurrencyObligation
+DECLARE PayoffEvent HAS
+    contractId                  IS A STRING   -- ACTUS contract ID
+    currency                    IS A STRING   -- ISO currency code (e.g. "GBP", "USD")
+    payoff                      IS A NUMBER   -- Signed payoff (positive = receives, negative = pays)
+    isFromDefaultingPerspective IS A BOOLEAN  -- TRUE if ACTUS computed this from the
+                                              -- defaulting party's contract role
+
+-- The netting result for a single currency.
+-- Per IFEMA §5.1(b)(iii), receivables and payables are aggregated
+-- per currency and netted into a single amount.
+DECLARE CurrencyNetting HAS
+    currency    IS A STRING
+    receivable  IS A NUMBER   -- Total NDP would receive in this currency
+    payable     IS A NUMBER   -- Total NDP would pay in this currency
+    net         IS A NUMBER   -- receivable - payable (positive = NDP receives)
+    ndpReceives IS A BOOLEAN  -- TRUE if net > 0
+
+-- Wraps the full input for the @export function.
+DECLARE NettingInput HAS
+    defaultingPartyId IS A STRING           -- LEI of defaulting party
+    payoffs           IS A LIST OF PayoffEvent
+
+-- =============================================================================
+§§ `Netting Logic`
+-- =============================================================================
+
+-- Main entry point: compute close-out netting per currency.
+--
+-- Algorithm (per IFEMA §5.1(b)):
+--   1. Classify each payoff as NDP-receivable or NDP-payable
+--      based on sign and perspective (defaulting party's view is inverted)
+--   2. Collect all distinct currencies
+--   3. For each currency, sum receivables and payables
+--   4. Net per currency: receivable - payable
+@export default
+GIVEN input IS A NettingInput
+GIVETH A LIST OF CurrencyNetting
+computeCloseOutNetting input MEANS
+    `net by currency` (`collect currencies` (input's payoffs)) (input's payoffs)
+
+-- =============================================================================
+§§ `Currency Collection`
+-- =============================================================================
+
+-- Collect distinct currency codes from the payoff list.
+GIVEN payoffs IS A LIST OF PayoffEvent
+GIVETH A LIST OF STRING
+`collect currencies` payoffs MEANS
+    CONSIDER payoffs
+    WHEN EMPTY THEN EMPTY
+    WHEN head FOLLOWED BY tail THEN
+        IF `is in list` (head's currency) (`collect currencies` tail)
+        THEN `collect currencies` tail
+        ELSE (head's currency) FOLLOWED BY (`collect currencies` tail)
+
+-- Check if a string is in a list of strings.
+GIVEN item IS A STRING
+      lst IS A LIST OF STRING
+GIVETH A BOOLEAN
+`is in list` item lst MEANS
+    CONSIDER lst
+    WHEN EMPTY THEN FALSE
+    WHEN head FOLLOWED BY tail THEN
+        IF item EQUALS head
+        THEN TRUE
+        ELSE `is in list` item tail
+
+-- =============================================================================
+§§ `Per-Currency Netting`
+-- =============================================================================
+
+-- For each currency, compute netting.
+GIVEN currencies IS A LIST OF STRING
+      payoffs IS A LIST OF PayoffEvent
+GIVETH A LIST OF CurrencyNetting
+`net by currency` currencies payoffs MEANS
+    CONSIDER currencies
+    WHEN EMPTY THEN EMPTY
+    WHEN ccy FOLLOWED BY rest THEN
+        (`net one currency` ccy payoffs)
+        FOLLOWED BY (`net by currency` rest payoffs)
+
+-- Net a single currency: sum receivables, sum payables, compute net.
+-- Per IFEMA §5.1(b)(iii): aggregate and net into single amount.
+GIVEN ccy IS A STRING
+      payoffs IS A LIST OF PayoffEvent
+GIVETH A CurrencyNetting
+`net one currency` ccy payoffs MEANS
+    CurrencyNetting WITH
+        currency IS ccy
+        receivable IS recv
+        payable IS pay
+        net IS recv MINUS pay
+        ndpReceives IS recv GREATER THAN pay
+    WHERE
+        recv MEANS `sum receivable for currency` ccy payoffs
+        pay MEANS `sum payable for currency` ccy payoffs
+
+-- Sum all receivable amounts for a currency.
+--
+-- Classification of ACTUS payoffs into NDP receivables/payables:
+--
+--   Perspective    | payoff > 0        | payoff < 0
+--   ──────────────┼───────────────────┼───────────────────
+--   From DP       | DP receives       | DP pays
+--                 | = NDP PAYABLE     | = NDP RECEIVABLE
+--   ──────────────┼───────────────────┼───────────────────
+--   From NDP      | NDP receives      | NDP pays
+--                 | = NDP RECEIVABLE  | = NDP PAYABLE
+--
+-- This matches the Python logic in actus_l4_bridge.py:compute_close_out_netting
+GIVEN ccy IS A STRING
+      payoffs IS A LIST OF PayoffEvent
+GIVETH A NUMBER
+`sum receivable for currency` ccy payoffs MEANS
+    CONSIDER payoffs
+    WHEN EMPTY THEN 0
+    WHEN head FOLLOWED BY tail THEN
+        (`receivable contribution` ccy head)
+        PLUS (`sum receivable for currency` ccy tail)
+
+-- Sum all payable amounts for a currency.
+GIVEN ccy IS A STRING
+      payoffs IS A LIST OF PayoffEvent
+GIVETH A NUMBER
+`sum payable for currency` ccy payoffs MEANS
+    CONSIDER payoffs
+    WHEN EMPTY THEN 0
+    WHEN head FOLLOWED BY tail THEN
+        (`payable contribution` ccy head)
+        PLUS (`sum payable for currency` ccy tail)
+
+-- How much does this payoff contribute to NDP receivables?
+-- Uses signed ACTUS payoff convention and perspective flag.
+GIVEN ccy IS A STRING
+      ev IS A PayoffEvent
+GIVETH A NUMBER
+`receivable contribution` ccy ev MEANS
+    IF NOT ((ev's currency) EQUALS ccy)
+    THEN 0
+    ELSE IF ev's isFromDefaultingPerspective
+         -- DP perspective: negative payoff = DP pays = NDP receives
+         THEN IF (ev's payoff) LESS THAN 0
+              THEN 0 MINUS (ev's payoff)   -- absolute value
+              ELSE 0
+         -- NDP perspective: positive payoff = NDP receives
+         ELSE IF (ev's payoff) GREATER THAN 0
+              THEN ev's payoff
+              ELSE 0
+
+-- How much does this payoff contribute to NDP payables?
+GIVEN ccy IS A STRING
+      ev IS A PayoffEvent
+GIVETH A NUMBER
+`payable contribution` ccy ev MEANS
+    IF NOT ((ev's currency) EQUALS ccy)
+    THEN 0
+    ELSE IF ev's isFromDefaultingPerspective
+         -- DP perspective: positive payoff = DP receives = NDP pays
+         THEN IF (ev's payoff) GREATER THAN 0
+              THEN ev's payoff
+              ELSE 0
+         -- NDP perspective: negative payoff = NDP pays
+         ELSE IF (ev's payoff) LESS THAN 0
+              THEN 0 MINUS (ev's payoff)   -- absolute value
+              ELSE 0
+
+-- =============================================================================
+§§ `Test Scenarios`
+-- =============================================================================
+
+-- Scenario: Two FX contracts (FXOUT), GBP/USD.
+--
+-- Contract FX-001 (NDP is contract holder, RPA role):
+--   ACTUS MD events:
+--     GBP leg: payoff +3,000,000 (NDP receives 3M GBP)
+--     USD leg: payoff -3,750,000 (NDP pays 3.75M USD)
+--
+-- Contract FX-002 (DP is contract holder, RPA role):
+--   ACTUS MD events:
+--     GBP leg: payoff +2,000,000 (DP receives 2M GBP → NDP payable)
+--     USD leg: payoff -2,500,000 (DP pays 2.5M USD → NDP receivable)
+--
+-- Expected netting:
+--   GBP: receivable 3M, payable 2M, net +1M (NDP receives)
+--   USD: receivable 2.5M, payable 3.75M, net -1.25M (NDP pays)
+
+`test payoff 1` MEANS PayoffEvent WITH
+    contractId IS "FX-001"
+    currency IS "GBP"
+    payoff IS 3000000
+    isFromDefaultingPerspective IS FALSE
+
+`test payoff 2` MEANS PayoffEvent WITH
+    contractId IS "FX-001"
+    currency IS "USD"
+    payoff IS -3750000
+    isFromDefaultingPerspective IS FALSE
+
+`test payoff 3` MEANS PayoffEvent WITH
+    contractId IS "FX-002"
+    currency IS "GBP"
+    payoff IS 2000000
+    isFromDefaultingPerspective IS TRUE
+
+`test payoff 4` MEANS PayoffEvent WITH
+    contractId IS "FX-002"
+    currency IS "USD"
+    payoff IS -2500000
+    isFromDefaultingPerspective IS TRUE
+
+`test payoffs` MEANS LIST `test payoff 1`, `test payoff 2`, `test payoff 3`, `test payoff 4`
+
+`test netting input` MEANS NettingInput WITH
+    defaultingPartyId IS "254900J6B390XMPVLV82"
+    payoffs IS `test payoffs`
+
+-- Expected: GBP net +1M (NDP receives), USD net -1.25M (NDP pays)
+#EVAL computeCloseOutNetting `test netting input`
+
+-- =============================================================================
+-- End of Close-Out Netting API
+-- =============================================================================
