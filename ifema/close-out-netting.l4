@@ -59,6 +59,7 @@ DECLARE CurrencyNetting HAS
 -- Wraps the full input for the @export function.
 DECLARE NettingInput HAS
     defaultingPartyId IS A STRING           -- LEI of defaulting party
+    currencies        IS A LIST OF STRING   -- distinct currency codes to net over (e.g. ["GBP", "USD"])
     payoffs           IS A LIST OF PayoffEvent
 
 -- =============================================================================
@@ -77,34 +78,7 @@ DECLARE NettingInput HAS
 GIVEN input IS A NettingInput
 GIVETH A LIST OF CurrencyNetting
 computeCloseOutNetting input MEANS
-    `net by currency` (`collect currencies` (input's payoffs)) (input's payoffs)
-
--- =============================================================================
-§§ `Currency Collection`
--- =============================================================================
-
--- Collect distinct currency codes from the payoff list.
-GIVEN payoffs IS A LIST OF PayoffEvent
-GIVETH A LIST OF STRING
-`collect currencies` payoffs MEANS
-    CONSIDER payoffs
-    WHEN EMPTY THEN EMPTY
-    WHEN head FOLLOWED BY tail THEN
-        IF `is in list` (head's currency) (`collect currencies` tail)
-        THEN `collect currencies` tail
-        ELSE (head's currency) FOLLOWED BY (`collect currencies` tail)
-
--- Check if a string is in a list of strings.
-GIVEN item IS A STRING
-      lst IS A LIST OF STRING
-GIVETH A BOOLEAN
-`is in list` item lst MEANS
-    CONSIDER lst
-    WHEN EMPTY THEN FALSE
-    WHEN head FOLLOWED BY tail THEN
-        IF item EQUALS head
-        THEN TRUE
-        ELSE `is in list` item tail
+    `net by currency` (input's currencies) (input's payoffs)
 
 -- =============================================================================
 §§ `Per-Currency Netting`
@@ -254,6 +228,7 @@ GIVETH A NUMBER
 
 `test netting input` MEANS NettingInput WITH
     defaultingPartyId IS "254900J6B390XMPVLV82"
+    currencies IS LIST "GBP", "USD"
     payoffs IS `test payoffs`
 
 -- Expected: GBP net +1M (NDP receives), USD net -1.25M (NDP pays)

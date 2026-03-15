@@ -76,10 +76,14 @@ def call_l4_netting(
     Sends ACTUS payoff events to the L4 service, which computes
     per-currency netting and returns the result.
     """
+    # Extract distinct currencies from payoffs
+    currencies = list({p["currency"] for p in payoffs})
+
     payload = json.dumps({
         "fnArguments": {
             "input": {
                 "defaultingPartyId": defaulting_party_lei,
+                "currencies": currencies,
                 "payoffs": payoffs,
             }
         }
