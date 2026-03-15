@@ -10,13 +10,14 @@ This repo contains L4 formalizations of financial master agreements (starting wi
 
 ```
 actus2026/
-  ifema/*.l4          -- IFEMA 1997 formalization in L4 (state machine, deontic rules)
-  src/py/fxnet.py     -- NetworkX interbank network generator (Barabasi-Albert core + periphery)
-  src/py/fx_contracts.py -- Contract term constructors (ACTUS, FIBO JSON-LD, L4/IFEMA schedule)
-  doc/specs/           -- Language design specs (homoiconicity, first-class obligations)
-  shock-simulation-spec/ -- Stress test design documents
+  ifema/*.l4              -- IFEMA 1997 formalization in L4 (state machine, deontic rules)
+  ifema/find-cross-defaults.l4 -- Cross-default API (@export, imports ifema-definitions)
+  src/py/fxnet.py         -- NetworkX interbank network generator (Barabasi-Albert core + periphery)
+  src/py/fx_contracts.py  -- Contract term constructors (ACTUS, FIBO JSON-LD, L4/IFEMA schedule)
+  doc/specs/              -- Language design specs (homoiconicity, first-class obligations)
+  shock-simulation-spec/  -- Stress test design documents
   source docs and templates/ -- Source IFEMA PDF and trade confirmation examples
-  simulation/          -- (planned) Python/Mesa/NetworkX simulation harness
+  simulation/             -- (planned) Python/Mesa/NetworkX simulation harness
 ```
 
 ### Key Integration Points

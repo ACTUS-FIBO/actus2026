@@ -10,45 +10,112 @@
 -- under OTHER master agreements may exercise close-out rights on
 -- ALL transactions under those agreements.
 --
+-- This module imports from ifema-definitions.l4, grounding the API
+-- types in the canonical IFEMA type system. The API boundary uses
+-- simplified "Summary" types for JSON serialization; internally,
+-- these map to the full IFEMA types:
+--
+--   AgreementSummary  →  Agreement (ifema-definitions §Agreement Structure)
+--   TransactionSummary →  FXTransaction (ifema-definitions §Transaction Definitions)
+--   DefaultEventSummary → EventOfDefault with CrossDefault variant
+--   threshold field    →  ThresholdAmount (Schedule Part VIII)
+--
 -- API: findCrossDefaults(input)
 --   Input:  CrossDefaultInput (agreements, transactions, default event)
 --   Output: LIST OF STRING (transaction IDs implicated by cross-defaults)
 -- =============================================================================
 
+IMPORT `ifema-definitions`
+
 § `Cross-Default Detection`
 
 -- =============================================================================
-§§ `Input Types`
+§§ `API Boundary Types`
 -- =============================================================================
+-- These simplified types serve the REST API / JSON interface.
+-- They flatten the rich IFEMA types for practical serialization:
+--   - Parties are identified by LEI strings (not full Party records)
+--   - Threshold is a plain number (not ThresholdAmount with currency)
+--   - Transactions carry just IDs and amounts (not full FXTransaction)
 
 -- A simplified master agreement for cross-default analysis.
--- Maps to IFEMA Schedule Part VIII (Threshold Amounts) and party identification.
-DECLARE Agreement HAS
+-- Maps to IFEMA Agreement + Schedule Part VIII (Threshold Amounts).
+-- See ifema-definitions.l4: Agreement, ThresholdAmount
+DECLARE AgreementSummary HAS
     agreementId IS A STRING
-    partyA      IS A STRING        -- LEI or bank identifier
-    partyB      IS A STRING        -- LEI or bank identifier
+    partyA      IS A STRING        -- LEI or bank identifier (→ Party's name/LEI)
+    partyB      IS A STRING        -- LEI or bank identifier (→ Party's name/LEI)
     threshold   IS A NUMBER        -- Threshold Amount from IFEMA Schedule Part VIII
+                                   -- (→ ThresholdAmount's amount field)
 
 -- An FX transaction under a master agreement.
--- Maps to ACTUS FXOUT terms, linked to its governing master agreement.
-DECLARE Transaction HAS
-    transactionId IS A STRING      -- Unique transaction identifier
-    agreementId   IS A STRING      -- ID of governing master agreement
-    amount        IS A NUMBER      -- Notional amount (for exposure calculation)
+-- Maps to IFEMA FXTransaction linked to its governing Agreement.
+-- See ifema-definitions.l4: FXTransaction
+DECLARE TransactionSummary HAS
+    transactionId IS A STRING      -- Unique transaction identifier (→ FXTransaction's transactionId)
+    agreementId   IS A STRING      -- ID of governing master agreement (→ Agreement's agreementId)
+    amount        IS A NUMBER      -- Notional amount (→ FXTransaction's boughtAmount/soldAmount)
 
 -- A default event on a specific transaction.
--- When a party fails to perform on a transaction, this triggers
--- cross-default analysis across all master agreements.
-DECLARE DefaultEvent HAS
+-- Maps to IFEMA EventOfDefault with EventOfDefaultType = CrossDefault.
+-- See ifema-definitions.l4: EventOfDefault, EventOfDefaultType, CrossDefault
+DECLARE DefaultEventSummary HAS
     transactionId    IS A STRING   -- Which transaction defaulted
-    defaultingParty  IS A STRING   -- LEI or bank identifier of defaulting party
-    amount           IS A NUMBER   -- Amount in default
+    defaultingParty  IS A STRING   -- LEI or bank identifier (→ EventOfDefault's defaultingParty)
+    amount           IS A NUMBER   -- Amount in default (→ SpecifiedIndebtedness's amount)
 
 -- Single input record wrapping all three components.
 DECLARE CrossDefaultInput HAS
-    agreements   IS A LIST OF Agreement
-    transactions IS A LIST OF Transaction
-    dflt         IS A DefaultEvent
+    agreements   IS A LIST OF AgreementSummary
+    transactions IS A LIST OF TransactionSummary
+    dflt         IS A DefaultEventSummary
+
+-- =============================================================================
+§§ `Bridge to IFEMA Types`
+-- =============================================================================
+-- These functions construct canonical IFEMA types from API inputs,
+-- demonstrating the mapping between the simplified API and the full
+-- IFEMA type system. They can be used for validation, logging, or
+-- forwarding to downstream L4 functions that expect IFEMA types.
+
+-- Construct an IFEMA EventOfDefaultType (CrossDefault variant) from
+-- the API default event summary.
+-- Per IFEMA §5(x): cross-default on Specified Indebtedness when the
+-- defaulting party's obligation exceeds the Threshold Amount.
+GIVEN dflt IS A DefaultEventSummary
+GIVETH A EventOfDefaultType
+`to ifema event type` dflt MEANS
+    CrossDefault WITH
+        specifiedIndebtedness IS SpecifiedIndebtedness WITH
+            indebtednessId IS dflt's transactionId
+            obligor IS `placeholder party` (dflt's defaultingParty)
+            currency IS USD  -- placeholder; actual currency from transaction
+            amount IS dflt's amount
+            isPrincipal IS TRUE
+            isSurety IS FALSE
+            isContingent IS FALSE
+            dueDate IS NOTHING
+        isAccelerated IS FALSE
+
+-- Construct a minimal IFEMA Party from a LEI string.
+-- In production, this would be enriched from a party registry.
+GIVEN lei IS A STRING
+GIVETH A Party
+`placeholder party` lei MEANS
+    Party WITH
+        name IS lei
+        jurisdiction IS "Unknown"
+        designatedOffices IS EMPTY
+        baseCurrency IS USD
+
+-- Check whether the default amount exceeds a ThresholdAmount.
+-- This bridges between the simplified numeric threshold in the API
+-- and the structured IFEMA ThresholdAmount type.
+GIVEN defaultAmount IS A NUMBER
+      thresholdAmt IS A ThresholdAmount
+GIVETH A BOOLEAN
+`exceeds ifema threshold` defaultAmount thresholdAmt MEANS
+    defaultAmount AT LEAST (thresholdAmt's amount)
 
 -- =============================================================================
 §§ `Cross-Default Logic`
@@ -73,8 +140,9 @@ findCrossDefaults input MEANS
 -- An agreement is cross-defaulted when:
 --   (a) the defaulting party is a counterparty to the agreement, AND
 --   (b) the default amount exceeds the agreement's threshold
-GIVEN agreements IS A LIST OF Agreement
-      dflt IS A DefaultEvent
+--       (IFEMA Schedule Part VIII — see ThresholdAmount in ifema-definitions)
+GIVEN agreements IS A LIST OF AgreementSummary
+      dflt IS A DefaultEventSummary
 GIVETH A LIST OF STRING
 `cross defaulted agreements` agreements dflt MEANS
     CONSIDER agreements
@@ -87,8 +155,16 @@ GIVETH A LIST OF STRING
 -- Check whether a single agreement is cross-defaulted by this event.
 -- IFEMA §5(x): cross-default on Specified Indebtedness when amount
 -- exceeds the Threshold Amount specified in Part VIII of the Schedule.
-GIVEN agreement IS A Agreement
-      dflt IS A DefaultEvent
+--
+-- This is the core cross-default predicate. It checks:
+--   1. Party involvement (defaulting party is partyA or partyB)
+--   2. Threshold exceedance (default amount >= agreement threshold)
+--
+-- In the full IFEMA type system, this corresponds to:
+--   EventOfDefaultType = CrossDefault { specifiedIndebtedness, isAccelerated }
+--   where specifiedIndebtedness.amount >= ThresholdAmount.amount
+GIVEN agreement IS A AgreementSummary
+      dflt IS A DefaultEventSummary
 GIVETH A BOOLEAN
 `is cross defaulted` agreement dflt MEANS
     partyInvolved AND thresholdExceeded
@@ -100,7 +176,7 @@ GIVETH A BOOLEAN
 
 -- Check whether a party is a counterparty to an agreement.
 GIVEN party IS A STRING
-      agreement IS A Agreement
+      agreement IS A AgreementSummary
 GIVETH A BOOLEAN
 `party is in agreement` party agreement MEANS
     (party EQUALS (agreement's partyA))
@@ -111,7 +187,7 @@ GIVETH A BOOLEAN
 -- =============================================================================
 
 -- Collect all transaction IDs under the cross-defaulted agreements.
-GIVEN transactions IS A LIST OF Transaction
+GIVEN transactions IS A LIST OF TransactionSummary
       crossDefaultedAgreementIds IS A LIST OF STRING
 GIVETH A LIST OF STRING
 `implicated transactions` transactions crossDefaultedAgreementIds MEANS
@@ -149,19 +225,19 @@ GIVETH A BOOLEAN
 -- MA-3 (BankB-BankC, threshold 200000): NOT involved (BankA not a party)
 -- Expected: TX-3, TX-4 (transactions under MA-2)
 
-DECIDE `test agmt 1` IS Agreement WITH
+DECIDE `test agmt 1` IS AgreementSummary WITH
     agreementId IS "MA-1"
     partyA IS "BankA"
     partyB IS "BankB"
     threshold IS 100000
 
-DECIDE `test agmt 2` IS Agreement WITH
+DECIDE `test agmt 2` IS AgreementSummary WITH
     agreementId IS "MA-2"
     partyA IS "BankA"
     partyB IS "BankC"
     threshold IS 50000
 
-DECIDE `test agmt 3` IS Agreement WITH
+DECIDE `test agmt 3` IS AgreementSummary WITH
     agreementId IS "MA-3"
     partyA IS "BankB"
     partyB IS "BankC"
@@ -169,34 +245,34 @@ DECIDE `test agmt 3` IS Agreement WITH
 
 DECIDE `test agreements` IS LIST `test agmt 1`, `test agmt 2`, `test agmt 3`
 
-DECIDE `test tx 1` IS Transaction WITH
+DECIDE `test tx 1` IS TransactionSummary WITH
     transactionId IS "TX-1"
     agreementId IS "MA-1"
     amount IS 500000
 
-DECIDE `test tx 2` IS Transaction WITH
+DECIDE `test tx 2` IS TransactionSummary WITH
     transactionId IS "TX-2"
     agreementId IS "MA-1"
     amount IS 300000
 
-DECIDE `test tx 3` IS Transaction WITH
+DECIDE `test tx 3` IS TransactionSummary WITH
     transactionId IS "TX-3"
     agreementId IS "MA-2"
     amount IS 400000
 
-DECIDE `test tx 4` IS Transaction WITH
+DECIDE `test tx 4` IS TransactionSummary WITH
     transactionId IS "TX-4"
     agreementId IS "MA-2"
     amount IS 200000
 
-DECIDE `test tx 5` IS Transaction WITH
+DECIDE `test tx 5` IS TransactionSummary WITH
     transactionId IS "TX-5"
     agreementId IS "MA-3"
     amount IS 600000
 
 DECIDE `test transactions` IS LIST `test tx 1`, `test tx 2`, `test tx 3`, `test tx 4`, `test tx 5`
 
-DECIDE `test default` IS DefaultEvent WITH
+DECIDE `test default` IS DefaultEventSummary WITH
     transactionId IS "TX-1"
     defaultingParty IS "BankA"
     amount IS 75000
@@ -210,7 +286,7 @@ DECIDE `test input` IS CrossDefaultInput WITH
 #EVAL findCrossDefaults `test input`
 
 -- Scenario 2: Higher default amount triggers more cross-defaults
-DECIDE `test default high` IS DefaultEvent WITH
+DECIDE `test default high` IS DefaultEventSummary WITH
     transactionId IS "TX-1"
     defaultingParty IS "BankA"
     amount IS 150000
@@ -222,6 +298,10 @@ DECIDE `test input high` IS CrossDefaultInput WITH
 
 -- Expected: TX-1, TX-2, TX-3, TX-4 (both MA-1 and MA-2 cross-defaulted)
 #EVAL findCrossDefaults `test input high`
+
+-- Test the IFEMA type bridge: construct a proper EventOfDefaultType
+-- from the API summary, verifying it produces a CrossDefault variant
+#EVAL `to ifema event type` `test default`
 
 -- =============================================================================
 -- End of Cross-Default Detection

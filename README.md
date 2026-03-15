@@ -102,7 +102,7 @@ Our simulation uses a threshold-gated model (matching the §5(x)/§5(xiii) patte
 
 ### The L4 Formalization
 
-The cross-default logic above is formalized in L4 (`src/l4/find-cross-defaults.l4`) as an executable, type-checked specification. The L4 API is **live and callable today** — deployed as a REST endpoint that takes the same inputs (agreements, transactions, default event) and returns the same output (implicated transaction IDs).
+The cross-default logic above is formalized in L4 (`ifema/find-cross-defaults.l4`) as an executable, type-checked specification. The L4 API is **live and callable today** — deployed as a REST endpoint that takes the same inputs (agreements, transactions, default event) and returns the same output (implicated transaction IDs).
 
 ### Try it now
 
@@ -179,7 +179,7 @@ The Python wrapper (`src/py/find_cross_defaults.py`) calls the REST API and fall
 
 ### How it works: L4 as a legal reasoning engine
 
-The cross-default logic is written in **L4**, a programming language for law. The L4 source (`src/l4/find-cross-defaults.l4`) reads like a specification of IFEMA §5(x):
+The cross-default logic is written in **L4**, a programming language for law. The L4 source (`ifema/find-cross-defaults.l4`) reads like a specification of IFEMA §5(x):
 
 ```l4
 -- Check whether a single agreement is cross-defaulted by this event.
@@ -253,10 +253,11 @@ The cross-default endpoint is the first of several L4 functions that will be dep
 | Force majeure handling           | §6                                  | Encoded, deployment pending |
 | Settlement payment determination | §5.4                                | Encoded, deployment pending |
 
-To add a new endpoint, write an `@export` function in L4, ZIP it, and POST to the service:
+To add a new endpoint, write an `@export` function in L4, ZIP it with its dependencies, and POST to the service:
 
 ```bash
-zip bundle.zip my-function.l4
+# Bundle the API file with its IFEMA library dependency
+zip bundle.zip ifema/find-cross-defaults.l4 ifema/ifema-definitions.l4
 curl -X POST https://dev.jl4.legalese.com/service/deployments \
   -F "id=my-deployment" \
   -F "sources=@bundle.zip"
@@ -841,7 +842,7 @@ L4 represents contracts as **automata** (bottom-up, behavioral). ACTUS and FIBO 
 | Schedule generation            | Done               | `l4-ide: actus-schedule.l4`                  |                                                   |
 | POF/STF functions              | Done               | `l4-ide: actus.l4`                           | IED, IP, MD, PR                                   |
 | **Integration & Simulation**   |                    |                                              |                                                   |
-| Cross-default detection API    | **Done**           | `src/l4/find-cross-defaults.l4`              | Live at dev.jl4.legalese.com                      |
+| Cross-default detection API    | **Done**           | `ifema/find-cross-defaults.l4`              | Live at dev.jl4.legalese.com                      |
 | Python bridge                  | **Done**           | `src/py/find_cross_defaults.py`              | REST API with jl4-cli fallback                    |
 | NetworkX → L4 demo             | **Done**           | `src/py/demo_networkx_crossdefault.py`       | End-to-end: generate network → detect cascade     |
 | Contract term constructors     | Done               | `src/py/fx_contracts.py`                     | ACTUS, FIBO, L4 facets (Mark)                     |
@@ -859,8 +860,6 @@ L4 represents contracts as **automata** (bottom-up, behavioral). ACTUS and FIBO 
 actus2026/
 +-- README.md                           # This file
 +-- src/
-|   +-- l4/
-|   |   +-- find-cross-defaults.l4      # Cross-default API (deployed, @export)
 |   +-- py/
 |       +-- find_cross_defaults.py      # Python bridge (REST API + jl4-cli fallback)
 |       +-- fx_contracts.py             # Contract term constructors (ACTUS/FIBO/L4)
@@ -870,6 +869,7 @@ actus2026/
 |   +-- ifema-definitions.l4            # Type definitions (§1)
 |   +-- ifema-section*.l4               # Section-by-section encoding
 |   +-- ifema-regulative.l4             # Deontic rules (MUST/MAY/SHANT)
+|   +-- find-cross-defaults.l4         # Cross-default API (@export, imports ifema-definitions)
 |   +-- output/                         # Generated state diagrams (SVG/DOT)
 +-- doc/
 |   +-- specs/                          # Design specifications
@@ -925,7 +925,7 @@ curl -X POST https://dev.jl4.legalese.com/service/deployments/ifema-cross-defaul
 jl4-cli ifema/ifema-main.l4
 
 # Typecheck and run the cross-default tests
-jl4-cli src/l4/find-cross-defaults.l4
+jl4-cli ifema/find-cross-defaults.l4
 
 # Generate state diagram
 jl4-cli --graphviz-format svg -o ifema/output ifema/ifema-main.l4

@@ -60,7 +60,7 @@ JL4_DEPLOYMENT_ID = os.environ.get("JL4_DEPLOYMENT_ID", "ifema-cross-defaults")
 JL4_FUNCTION_NAME = "findCrossDefaults"
 
 # Fallback: path to L4 file and jl4-cli for local batch mode
-L4_FILE = Path(__file__).parent.parent / "l4" / "find-cross-defaults.l4"
+L4_FILE = Path(__file__).parent.parent.parent / "ifema" / "find-cross-defaults.l4"
 JL4_CLI = os.environ.get("JL4_CLI", "jl4-cli")
 
 

@@ -13,7 +13,7 @@ In a single session, we delivered a working **L4 Legal API** for the ACTUS compe
 **Key deliverables:**
 
 1. **Live REST API** — `findCrossDefaults` deployed at `https://dev.jl4.legalese.com/service/deployments/ifema-cross-defaults/functions/findCrossDefaults/evaluation`
-2. **L4 source** — `src/l4/find-cross-defaults.l4`, the executable legal logic
+2. **L4 source** — `ifema/find-cross-defaults.l4`, the executable legal logic (imports from `ifema-definitions.l4`)
 3. **Python bridge** — `src/py/find_cross_defaults.py`, matching Mark's proposed API signature
 4. **Full pipeline demo** — `src/py/actus_l4_bridge.py`, NetworkX → L4 → ACTUS → close-out netting
 5. **NetworkX demo** — `src/py/demo_networkx_crossdefault.py`, generates network and calls L4
@@ -69,7 +69,7 @@ The L4 function is deployed to `jl4-service` as a standard deployment bundle:
 
 ```bash
 # How we deployed it
-zip /tmp/ifema-cross-defaults.zip src/l4/find-cross-defaults.l4
+zip /tmp/ifema-cross-defaults.zip ifema/find-cross-defaults.l4 ifema/ifema-definitions.l4
 curl -X POST https://dev.jl4.legalese.com/service/deployments \
   -F "id=ifema-cross-defaults" \
   -F "sources=@/tmp/ifema-cross-defaults.zip"
@@ -89,12 +89,17 @@ GET https://dev.jl4.legalese.com/service/deployments/ifema-cross-defaults/functi
 
 ### L4 Source: find-cross-defaults.l4
 
-The L4 file defines simplified types for the API boundary:
+The L4 file now lives at `ifema/find-cross-defaults.l4` and imports from `ifema-definitions.l4`, grounding the API in the canonical IFEMA type system. It defines simplified "Summary" types for the JSON API boundary, with documented mappings to the full IFEMA types:
 
-- `Agreement` — agreementId, partyA, partyB, threshold
-- `Transaction` — transactionId, agreementId, amount
-- `DefaultEvent` — transactionId, defaultingParty, amount
+- `AgreementSummary` — agreementId, partyA, partyB, threshold (→ IFEMA `Agreement` + `ThresholdAmount`)
+- `TransactionSummary` — transactionId, agreementId, amount (→ IFEMA `FXTransaction`)
+- `DefaultEventSummary` — transactionId, defaultingParty, amount (→ IFEMA `EventOfDefault` with `CrossDefault` variant)
 - `CrossDefaultInput` — wraps all three in a single record (needed for the `@export` function interface)
+
+Bridge functions construct proper IFEMA types from the API inputs:
+- `to ifema event type` — builds `EventOfDefaultType.CrossDefault` with `SpecifiedIndebtedness`
+- `placeholder party` — constructs a minimal IFEMA `Party` from a LEI string
+- `exceeds ifema threshold` — checks against the IFEMA `ThresholdAmount` type
 
 The cross-default algorithm:
 
@@ -103,7 +108,7 @@ The cross-default algorithm:
 3. Collect all transaction IDs under those agreements
 4. Return the list
 
-This is a standalone file that does not import the full IFEMA encoding (`ifema/*.l4`). The full encoding has richer types (`Party` with jurisdiction, designated offices; `Schedule` with 16 parts; `EventOfDefault` with 13 variants). Architecturally, the app-level `@export` function should import from the IFEMA library — this is a post-submission refactoring task.
+The JSON API is backward-compatible — field names are unchanged, so the Python wrapper and Mark's notebook require no modifications.
 
 ### Python Bridge: find_cross_defaults.py
 
@@ -204,16 +209,20 @@ The README now walks through:
 | `eaef318` | Add NetworkX-generated network visualizations to README |
 | `7679092` | Fix Python wrapper error handling for Mark's environment |
 | `e2eda28` | Add ACTUS-L4 bridge: full stress test pipeline |
+| *(post-submission)* | |
+| `...`     | Refactor find-cross-defaults.l4: import ifema-definitions, move to ifema/ |
 
 ---
 
 ## Known Issues / Future Work
 
-### Immediate (post-submission)
+### Resolved (post-submission)
 
-- **L4 library architecture:** `find-cross-defaults.l4` should import from `ifema-definitions.l4` rather than re-declaring simplified types. This requires packaging the IFEMA encoding as an importable library in the jl4-service deployment bundle.
+- **~~L4 library architecture~~** ✅: `find-cross-defaults.l4` now imports from `ifema-definitions.l4`. Moved from `src/l4/` to `ifema/` (same directory enables import resolution). API types renamed to `AgreementSummary`, `TransactionSummary`, `DefaultEventSummary` to avoid conflicts with the imported IFEMA `Agreement` type. Bridge functions construct proper IFEMA types (`EventOfDefaultType.CrossDefault`, `SpecifiedIndebtedness`, `ThresholdAmount`) from the simplified API inputs. JSON API is backward-compatible.
 
-- **jl4-cli batch JSON output:** The CLI batch mode outputs Haskell `Show` format instead of clean JSON. Spec written at `l4-ide/main/specs/todo/batch-json-output.md`. Needs ~100 lines of Aeson `ToJSON` instances. Not blocking (the REST API already returns clean JSON).
+- **~~jl4-cli batch JSON output~~** ✅: PR 848 merged, adding `--json` flag to jl4-cli batch mode.
+
+### Remaining
 
 - **Close-out netting in L4:** The netting calculation in `actus_l4_bridge.py` is in Python. The logic already exists in L4 (`ifema-section5-closeout.l4`) and should be deployed as a second `@export` endpoint.
 
