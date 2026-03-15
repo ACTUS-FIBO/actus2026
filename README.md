@@ -6,6 +6,158 @@ This repository contains L4 formalizations of financial master agreements, start
 
 This work is part of a collaboration (Flood, Kendall, Rivett, Wilson, Wong) to demonstrate feasibility of parsing and modeling financial contracts in machine-readable format, capturing: (a) promised cash flows, (b) legal commitments and contingencies, and (c) descriptive metadata for accounting and reporting. The proof of concept focuses on spot and forward FX contracts governed by IFEMA.
 
+## Quick Start: Cross-Default Detection API
+
+The L4 Legal API is **live and callable today**. The first working endpoint implements IFEMA §5(x) cross-default detection: given a network of master agreements and a default event, it identifies all transactions implicated by cross-defaults.
+
+### What it does
+
+When a bank defaults on an FX transaction, IFEMA §5(x) allows counterparties under *other* master agreements to exercise close-out rights — but only if the default amount exceeds the **Threshold Amount** negotiated in each agreement's schedule. This is the cross-default cascade that can turn a single default into a system-wide event.
+
+The L4 encoding (`src/l4/find-cross-defaults.l4`) formalizes this logic as executable, type-checked code. It is deployed as a REST API and can be called from Python or any HTTP client.
+
+### Try it now
+
+**From the command line** (no installation required):
+
+```bash
+curl -s -X POST https://dev.jl4.legalese.com/service/deployments/ifema-cross-defaults/functions/findCrossDefaults/evaluation \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fnArguments": {
+      "input": {
+        "agreements": [
+          {"agreementId": "MA-1", "partyA": "BankA", "partyB": "BankB", "threshold": 100000},
+          {"agreementId": "MA-2", "partyA": "BankA", "partyB": "BankC", "threshold": 50000},
+          {"agreementId": "MA-3", "partyA": "BankB", "partyB": "BankC", "threshold": 200000}
+        ],
+        "transactions": [
+          {"transactionId": "TX-1", "agreementId": "MA-1", "amount": 500000},
+          {"transactionId": "TX-2", "agreementId": "MA-1", "amount": 300000},
+          {"transactionId": "TX-3", "agreementId": "MA-2", "amount": 400000},
+          {"transactionId": "TX-4", "agreementId": "MA-2", "amount": 200000},
+          {"transactionId": "TX-5", "agreementId": "MA-3", "amount": 600000}
+        ],
+        "dflt": {
+          "transactionId": "TX-1",
+          "defaultingParty": "BankA",
+          "amount": 75000
+        }
+      }
+    }
+  }'
+```
+
+**Response:**
+
+```json
+{
+  "tag": "SimpleResponse",
+  "contents": {
+    "fnResult": {
+      "value": ["TX-3", "TX-4"]
+    }
+  }
+}
+```
+
+BankA defaulted with amount $75,000. The engine checked each master agreement where BankA is a party:
+- **MA-1** (BankA–BankB, threshold $100K): *not* cross-defaulted — $75K is below the threshold
+- **MA-2** (BankA–BankC, threshold $50K): **cross-defaulted** — $75K exceeds the $50K threshold
+- **MA-3** (BankB–BankC): not involved — BankA is not a party
+
+All transactions under cross-defaulted agreements are returned: TX-3 and TX-4 (both under MA-2). BankC may now exercise close-out rights on those transactions.
+
+### From Python
+
+```python
+from find_cross_defaults import find_cross_defaults
+
+result = find_cross_defaults(
+    masts_json=[
+        {"agreementId": "MA-1", "partyA": "BankA", "partyB": "BankB", "threshold": 100000},
+        {"agreementId": "MA-2", "partyA": "BankA", "partyB": "BankC", "threshold": 50000},
+    ],
+    tran_json=[
+        {"transactionId": "TX-1", "agreementId": "MA-1", "amount": 500000},
+        {"transactionId": "TX-3", "agreementId": "MA-2", "amount": 400000},
+    ],
+    dflt_json={"transactionId": "TX-1", "defaultingParty": "BankA", "amount": 75000}
+)
+# result == ["TX-3"]
+```
+
+The Python wrapper (`src/py/find_cross_defaults.py`) calls the REST API and falls back to local `jl4-cli` if the service is unreachable. It also provides `find_cross_defaults_from_networkx()` for direct integration with NetworkX graphs.
+
+### How it works: L4 as a legal reasoning engine
+
+The cross-default logic is written in **L4**, a programming language for law. The L4 source (`src/l4/find-cross-defaults.l4`) reads like a specification of IFEMA §5(x):
+
+```l4
+-- Check whether a single agreement is cross-defaulted by this event.
+-- IFEMA §5(x): cross-default on Specified Indebtedness when amount
+-- exceeds the Threshold Amount specified in Part VIII of the Schedule.
+GIVEN agreement IS A Agreement
+      dflt IS A DefaultEvent
+GIVETH A BOOLEAN
+`is cross defaulted` agreement dflt MEANS
+    partyInvolved AND thresholdExceeded
+    WHERE
+        partyInvolved MEANS
+            `party is in agreement` (dflt's defaultingParty) agreement
+        thresholdExceeded MEANS
+            (dflt's amount) AT LEAST (agreement's threshold)
+```
+
+This is not pseudocode — it is the actual executable specification that the API runs. The L4 toolchain type-checks it, evaluates it, and serves it as a REST endpoint via [jl4-service](https://github.com/smucclaw/l4-ide). Changes to the legal logic are made in L4 and redeployed; the Python layer needs no modification.
+
+### Why this matters for the ACTUS simulation
+
+This endpoint is the **L4 Legal API** in the four-component architecture. It answers the legal competency question: *"Given a default event, which counterparties have actionable cross-default claims, and over which transactions?"*
+
+In the stress test simulation, the flow is:
+
+```
+1. NetworkX generates interbank FX network (Mark's fxnet.py)
+2. ACTUS computes cash flows and detects credit events (CE)
+3. L4 determines legal consequences:
+   └─ find_cross_defaults() identifies the cascade
+      (this endpoint)
+   └─ close-out netting calculates net settlement amounts
+      (ifema-section5-closeout.l4 — next endpoint)
+   └─ cherry-picking detection validates "all but not less than all"
+      (ifema-main.l4 state machine — next endpoint)
+4. FIBO maps implicated regulators via SPARQL (Elisa/Pete)
+5. Mesa orchestrates agent decisions and contagion cascades
+```
+
+The L4 layer is the only component that models **strategic behavior under contract law** — not just what the cash flows are, but what each party is *legally entitled to do* when things go wrong, and what consequences follow from each choice.
+
+### Extending the API
+
+The cross-default endpoint is the first of several L4 functions that will be deployed. The IFEMA encoding already contains the logic for:
+
+| Function | IFEMA Section | Status |
+|----------|--------------|--------|
+| `findCrossDefaults` | §5(x) cross-default detection | **Live** |
+| Close-out netting / liquidation | §5.1(b) | Encoded, deployment pending |
+| Cherry-picking detection | §5.1(a) "all but not less than all" | Encoded, deployment pending |
+| Force majeure handling | §6 | Encoded, deployment pending |
+| Settlement payment determination | §5.4 | Encoded, deployment pending |
+
+To add a new endpoint, write an `@export` function in L4, ZIP it, and POST to the service:
+
+```bash
+zip bundle.zip my-function.l4
+curl -X POST https://dev.jl4.legalese.com/service/deployments \
+  -F "id=my-deployment" \
+  -F "sources=@bundle.zip"
+```
+
+The service auto-discovers exported functions, generates parameter schemas, and serves them as REST endpoints.
+
+---
+
 ## Architecture: Four-Component Simulation
 
 The stress test simulation integrates four complementary components:
@@ -581,13 +733,15 @@ L4 represents contracts as **automata** (bottom-up, behavioral). ACTUS and FIBO 
 | Schedule generation | Done | `l4-ide: actus-schedule.l4` | |
 | POF/STF functions | Done | `l4-ide: actus.l4` | IED, IP, MD, PR |
 | **Integration & Simulation** | | | |
+| Cross-default detection API | **Done** | `src/l4/find-cross-defaults.l4` | Live at dev.jl4.legalese.com |
+| Python bridge | **Done** | `src/py/find_cross_defaults.py` | REST API with jl4-cli fallback |
+| Contract term constructors | Done | `src/py/fx_contracts.py` | ACTUS, FIBO, L4 facets (Mark) |
+| Network generation | Done | `src/py/fxnet.py` | Barabasi-Albert + periphery (Mark) |
 | awesome-actus-lib integration | Planned | `simulation/actus_bridge.py` | Python interface to ACTUS Java backend |
-| Network generation (awesome-actus-lib) | Planned (Mark) | | Bank network + FX portfolios via awesome-actus-lib |
 | ACTUS CE to IFEMA EOD bridge | Planned | `simulation/ifema_actus_bridge.py` | Credit Event triggers default logic |
-| Portfolio-level netting rules | Planned | | Anti-cherry-picking sweep |
-| IFEMA L4 to Python transpilation | Planned | `simulation/ifema_contract/` | Legal logic only (ACTUS via awesome-actus-lib) |
+| Close-out netting API | Pending deployment | `ifema/ifema-section5-closeout.l4` | Logic encoded, needs @export wrapper |
+| Cherry-picking detection API | Pending deployment | `ifema/ifema-main.l4` | Logic encoded, needs @export wrapper |
 | Mesa BankAgent | Planned | `simulation/mesa_agent.py` | Pluggable strategies (comply/default/cherry-pick) |
-| NetworkX graph construction | Planned | `simulation/network.py` | Graph topology from Mark's generated network |
 | Demo harness | Planned | `simulation/simulate.py` | Three-act stress test narrative |
 
 ## Repository Structure
@@ -595,26 +749,25 @@ L4 represents contracts as **automata** (bottom-up, behavioral). ACTUS and FIBO 
 ```
 actus2026/
 +-- README.md                           # This file
-+-- ifema/                              # IFEMA 1997 L4 formalization
-|   +-- README.md                       # IFEMA-specific documentation
++-- src/
+|   +-- l4/
+|   |   +-- find-cross-defaults.l4      # Cross-default API (deployed, @export)
+|   +-- py/
+|       +-- find_cross_defaults.py      # Python bridge (REST API + jl4-cli fallback)
+|       +-- fx_contracts.py             # Contract term constructors (ACTUS/FIBO/L4)
+|       +-- fxnet.py                    # NetworkX interbank network generator
++-- ifema/                              # IFEMA 1997 L4 formalization (full encoding)
 |   +-- ifema-main.l4                   # Entry point and state machine
 |   +-- ifema-definitions.l4            # Type definitions (§1)
 |   +-- ifema-section*.l4               # Section-by-section encoding
 |   +-- ifema-regulative.l4             # Deontic rules (MUST/MAY/SHANT)
+|   +-- output/                         # Generated state diagrams (SVG/DOT)
 +-- doc/
 |   +-- specs/                          # Design specifications
-|       +-- HOMOICONICITY-SPEC.md
 +-- shock-simulation-spec/              # Stress test design documents
 +-- source docs and templates/
-|   +-- ifema-1997.pdf                  # Source IFEMA document
-|   +-- trade-confirmation-examples/    # 7 FX trade confirmation samples
-+-- simulation/                         # (planned) Python/Mesa/NetworkX
-    +-- ifema_contract/                 # Transpiled IFEMA legal logic
-    +-- actus_bridge.py                 # awesome-actus-lib wrapper
-    +-- ifema_actus_bridge.py           # ACTUS CE <-> IFEMA EOD mapping
-    +-- mesa_agent.py                   # Bank agents with strategies
-    +-- network.py                      # Graph construction
-    +-- simulate.py                     # Main entry point
+    +-- ifema-1997.pdf                  # Source IFEMA document
+    +-- trade-confirmation-examples/    # 7 FX trade confirmation samples
 ```
 
 Related repositories:
@@ -632,37 +785,48 @@ actusfrf/                               # ACTUS reference implementation
 
 ### Prerequisites
 
-- L4 toolchain (`jl4-cli`)
-- Python 3.10+ with Mesa and NetworkX (for simulation)
-- Optional: Graphviz for visualization
-- Optional: ACTUS Docker stack for cross-validation
+- **Python 3.10+** — for the simulation scripts and Python bridge
+- **No other installation required** — the L4 API is deployed at `dev.jl4.legalese.com`
 
-### Running the Formalization
+Optional (for local development):
+- L4 toolchain (`jl4-cli`) — for typechecking and local evaluation
+- Graphviz — for state diagram visualization
+- ACTUS Docker stack — for cash flow cross-validation
+
+### Calling the L4 API
 
 ```bash
-# Typecheck and evaluate
+# Run the cross-default demo (calls the live API)
+python3 src/py/find_cross_defaults.py --demo
+
+# Pipe your own JSON input
+echo '{"agreements": [...], "transactions": [...], "dflt": {...}}' \
+  | python3 src/py/find_cross_defaults.py -
+
+# Or call the REST API directly
+curl -X POST https://dev.jl4.legalese.com/service/deployments/ifema-cross-defaults/functions/findCrossDefaults/evaluation \
+  -H "Content-Type: application/json" \
+  -d '{"fnArguments": {"input": {...}}}'
+```
+
+### Running the IFEMA Formalization Locally
+
+```bash
+# Typecheck the full IFEMA encoding
 jl4-cli ifema/ifema-main.l4
 
-# Generate state diagram (if visualization tools installed)
-jl4-cli --visualize ifema/ifema-main.l4 -o ifema-states.svg
+# Typecheck and run the cross-default tests
+jl4-cli src/l4/find-cross-defaults.l4
+
+# Generate state diagram
+jl4-cli --graphviz-format svg -o ifema/output ifema/ifema-main.l4
 ```
 
-### Running the Stress Test Simulation
+### Running the Network Generator
 
 ```bash
-# (coming soon)
-python simulation/simulate.py --banks 8 --contracts-per-bank 5 --seed 42
-```
-
-### Cross-Validating Against ACTUS Reference
-
-```bash
-# Start ACTUS services via Docker
-cd actusfrf/actus-docker-networks
-docker compose -f quickstart-docker-actus-rf20.yml up
-
-# Compare L4 FXOUT results against Java service
-# (tooling planned)
+# Generate interbank FX network (outputs .tex, .csv, .pik files)
+python3 src/py/fxnet.py
 ```
 
 ## References
