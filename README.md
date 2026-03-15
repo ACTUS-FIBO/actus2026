@@ -6,15 +6,103 @@ This repository contains L4 formalizations of financial master agreements, start
 
 This work is part of a collaboration (Flood, Kendall, Rivett, Wilson, Wong) to demonstrate feasibility of parsing and modeling financial contracts in machine-readable format, capturing: (a) promised cash flows, (b) legal commitments and contingencies, and (c) descriptive metadata for accounting and reporting. The proof of concept focuses on spot and forward FX contracts governed by IFEMA.
 
-## Quick Start: Cross-Default Detection API
+## Cross-Default Detection: From Legal Text to Live API
 
-The L4 Legal API is **live and callable today**. The first working endpoint implements IFEMA §5(x) cross-default detection: given a network of master agreements and a default event, it identifies all transactions implicated by cross-defaults.
+### The Legal Problem
 
-### What it does
+When a bank defaults on an FX transaction, the immediate counterparty can exercise close-out rights under their bilateral IFEMA. But the default can also **cascade** to the defaulting bank's *other* master agreements with *other* counterparties — a cross-default. Understanding this cascade is critical for systemic risk analysis.
 
-When a bank defaults on an FX transaction, IFEMA §5(x) allows counterparties under *other* master agreements to exercise close-out rights — but only if the default amount exceeds the **Threshold Amount** negotiated in each agreement's schedule. This is the cross-default cascade that can turn a single default into a system-wide event.
+The following walkthrough traces the logic from the IFEMA 1997 source text through a concrete scenario, then shows how the same logic is formalized in L4 and served as a callable API.
 
-The L4 encoding (`src/l4/find-cross-defaults.l4`) formalizes this logic as executable, type-checked code. It is deployed as a REST API and can be called from Python or any HTTP client.
+### Scenario
+
+Three banks maintain bilateral IFEMA master agreements, each with a negotiated Threshold Amount (IFEMA Schedule Part VIII):
+
+| Agreement | Parties | Threshold Amount |
+|-----------|---------|-----------------|
+| MA-1 | BankA ↔ BankB | $100,000 |
+| MA-2 | BankA ↔ BankC | $50,000 |
+| MA-3 | BankB ↔ BankC | $200,000 |
+
+Five FX transactions exist under these agreements:
+
+| Transaction | Agreement | Notional |
+|-------------|-----------|----------|
+| TX-1 | MA-1 | $500,000 |
+| TX-2 | MA-1 | $300,000 |
+| TX-3 | MA-2 | $400,000 |
+| TX-4 | MA-2 | $200,000 |
+| TX-5 | MA-3 | $600,000 |
+
+**Event:** BankA fails to deliver $75,000 owed under TX-1.
+
+**Question:** Which transactions are implicated by cross-defaults?
+
+### Step 1: The Direct Default (MA-1)
+
+IFEMA §5(i)(A) defines payment default:
+
+> *"the Defaulting Party shall (A) default in any payment when due under the Agreement to the Non-Defaulting Party with respect to any Currency Obligation and such failure shall continue for two (2) Business Days after the Non-Defaulting Party has given the Defaulting Party written notice of non-payment"*
+
+BankB gives written notice. If BankA fails to cure within 2 Business Days, an **Event of Default** exists under MA-1. BankB may then exercise close-out rights under §5.1(a) over *"all, but not less than all, outstanding Currency Obligations"* — both TX-1 and TX-2 are swept into the close-out netting calculation.
+
+This much is straightforward. The interesting question is what happens *beyond* MA-1.
+
+### Step 2: Cross-Default Cascade to MA-2
+
+MA-2 is a **separate** bilateral IFEMA between BankA and BankC. BankC had nothing to do with TX-1. But IFEMA provides mechanisms by which a default under one agreement can cascade to another:
+
+**Mechanism A — §5(x): Specified Indebtedness with Threshold Amount**
+
+> *"(x) by reason of any default... any Specified Indebtedness (being Specified Indebtedness of an amount which, when expressed in the Currency of the Threshold Amount, is in aggregate equal to or in excess of the Threshold Amount) of the Defaulting Party... (A) is not paid on the due date therefor and remains unpaid after any applicable grace period has elapsed"*
+
+"Specified Indebtedness" is defined as *"any obligation... in respect of borrowed money, other than in respect of deposits received."* Strictly speaking, FX delivery obligations are not "borrowed money" — they are currency exchanges, not loans. So a pure reading of §5(x) would say BankA's failure to deliver USD under TX-1 does *not* constitute Specified Indebtedness.
+
+**Mechanism B — §5(xi): Specified Transaction Default (no threshold)**
+
+> *"(xi) the Defaulting Party is in breach of or default under any Specified Transaction and any applicable grace period has elapsed, and there occurs any liquidation or early termination of, or acceleration of obligations under, that Specified Transaction"*
+
+"Specified Transaction" explicitly includes *"foreign exchange transaction"* in its definition. So if BankA's default has led to **liquidation or early termination** under MA-1 (i.e., BankB has exercised close-out), then §5(xi) fires under MA-2 — giving BankC close-out rights. Critically, **§5(xi) has no Threshold Amount test**: any liquidated Specified Transaction triggers it, regardless of size.
+
+**Mechanism C — §5(xiii): Schedule-Negotiated Events**
+
+> *"(xiii) any other condition or event specified in Part IX of the Schedule"*
+
+In practice, banks routinely negotiate additional cross-default triggers in Part IX that reference defaults under other master agreements, often with threshold amounts. This is the mechanism that most closely matches our simulation's threshold-gated model.
+
+### Step 3: MA-3 — Not Implicated
+
+MA-3 is between BankB and BankC. **BankA is not a party to MA-3** and is not a Credit Support Provider for either party. No §5 Event of Default trigger can fire against BankA under MA-3.
+
+The only way MA-3 could be affected is through **secondary contagion**: if losses from the close-out under MA-1 or MA-2 cause BankB or BankC to default on *their* obligations — a separate event analyzed in a subsequent simulation iteration.
+
+### Step 4: Expected Result
+
+| Agreement | BankA is a party? | Trigger | Threshold test | Result |
+|-----------|-------------------|---------|----------------|--------|
+| MA-1 | Yes (Defaulting) | §5(i)(A) direct default | N/A | **Event of Default** — TX-1, TX-2 subject to close-out |
+| MA-2 | Yes | §5(xi) or §5(xiii) | If threshold applies: $75K vs $50K → **exceeds** | **Cross-default** — TX-3, TX-4 subject to close-out |
+| MA-3 | **No** | No trigger possible | N/A | **Not implicated** |
+
+Transactions implicated by cross-default: **TX-3 and TX-4**.
+
+TX-1 and TX-2 are implicated by the *direct* default, not cross-default. TX-5 is not implicated at all.
+
+### Modeling Choice: Threshold-Gated Cross-Defaults
+
+Our simulation uses a threshold-gated model (matching the §5(x)/§5(xiii) pattern) rather than the threshold-free §5(xi) mechanism. This is a deliberate choice for three reasons:
+
+1. **Realistic practice.** Banks negotiate threshold amounts for cross-default triggers in Part IX, even for FX-related defaults. Thresholds prevent minor operational failures from cascading systemically.
+
+2. **Graduated response.** §5(xi) without thresholds produces binary "everything or nothing" cascades. Thresholds create graduated dynamics: small defaults stay contained; large defaults propagate. This makes the stress test analytically interesting.
+
+3. **Extensible.** The full IFEMA L4 encoding (`ifema-definitions.l4`) models *both* `CrossDefault` (with `SpecifiedIndebtedness` and threshold) and `SpecifiedTransactionDefault` (without threshold) as separate `EventOfDefaultType` variants. The simulation can be configured to use either mechanism per agreement.
+
+### The L4 Formalization
+
+The cross-default logic above is formalized in L4 (`src/l4/find-cross-defaults.l4`) as an executable, type-checked specification. The L4 API is **live and callable today** — deployed as a REST endpoint that takes the same inputs (agreements, transactions, default event) and returns the same output (implicated transaction IDs).
+
+### Try it now
 
 ### Try it now
 
