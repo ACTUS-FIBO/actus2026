@@ -93,7 +93,16 @@ def _call_service(
         result = json.loads(resp.read())
 
     # jl4-service returns: {"tag": "SimpleResponse", "contents": {"fnResult": {"value": [...]}}}
-    return result["contents"]["fnResult"]["value"]
+    # On error it may return: {"tag": "ErrorResponse", "contents": ...}
+    if result.get("tag") == "ErrorResponse":
+        raise RuntimeError(f"L4 service error: {json.dumps(result.get('contents', result))}")
+    try:
+        return result["contents"]["fnResult"]["value"]
+    except (KeyError, TypeError) as e:
+        raise RuntimeError(
+            f"Unexpected service response format: {e}\n"
+            f"Response: {json.dumps(result, indent=2)[:500]}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -172,9 +181,17 @@ def find_cross_defaults(
     """
     try:
         return _call_service(masts_json, tran_json, dflt_json)
-    except (URLError, OSError, KeyError) as e:
+    except (URLError, OSError, RuntimeError) as e:
         print(f"jl4-service unavailable ({e}), falling back to jl4-cli", file=sys.stderr)
-        return _call_cli(masts_json, tran_json, dflt_json)
+        try:
+            return _call_cli(masts_json, tran_json, dflt_json)
+        except FileNotFoundError:
+            raise FileNotFoundError(
+                f"Both jl4-service and jl4-cli unavailable. "
+                f"Service error: {e}\n"
+                f"jl4-cli not found at '{JL4_CLI}'. "
+                f"Set JL4_CLI env var or install jl4-cli."
+            )
 
 
 def find_cross_defaults_from_networkx(mast_graph, tran_graph, default_node, default_txn_key):
