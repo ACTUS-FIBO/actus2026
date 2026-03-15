@@ -1,0 +1,228 @@
+-- =============================================================================
+-- IFEMA Cross-Default Detection
+-- =============================================================================
+-- Given a network of IFEMA master agreements and FX transactions,
+-- and a default event on one transaction, this function identifies
+-- all transactions implicated by cross-defaults under IFEMA §5(x).
+--
+-- IFEMA §5(x) cross-default: If a party defaults on specified
+-- indebtedness beyond a threshold amount, the non-defaulting party
+-- under OTHER master agreements may exercise close-out rights on
+-- ALL transactions under those agreements.
+--
+-- API: findCrossDefaults(input)
+--   Input:  CrossDefaultInput (agreements, transactions, default event)
+--   Output: LIST OF STRING (transaction IDs implicated by cross-defaults)
+-- =============================================================================
+
+§ `Cross-Default Detection`
+
+-- =============================================================================
+§§ `Input Types`
+-- =============================================================================
+
+-- A simplified master agreement for cross-default analysis.
+-- Maps to IFEMA Schedule Part VIII (Threshold Amounts) and party identification.
+DECLARE Agreement HAS
+    agreementId IS A STRING
+    partyA      IS A STRING        -- LEI or bank identifier
+    partyB      IS A STRING        -- LEI or bank identifier
+    threshold   IS A NUMBER        -- Threshold Amount from IFEMA Schedule Part VIII
+
+-- An FX transaction under a master agreement.
+-- Maps to ACTUS FXOUT terms, linked to its governing master agreement.
+DECLARE Transaction HAS
+    transactionId IS A STRING      -- Unique transaction identifier
+    agreementId   IS A STRING      -- ID of governing master agreement
+    amount        IS A NUMBER      -- Notional amount (for exposure calculation)
+
+-- A default event on a specific transaction.
+-- When a party fails to perform on a transaction, this triggers
+-- cross-default analysis across all master agreements.
+DECLARE DefaultEvent HAS
+    transactionId    IS A STRING   -- Which transaction defaulted
+    defaultingParty  IS A STRING   -- LEI or bank identifier of defaulting party
+    amount           IS A NUMBER   -- Amount in default
+
+-- Single input record wrapping all three components.
+DECLARE CrossDefaultInput HAS
+    agreements   IS A LIST OF Agreement
+    transactions IS A LIST OF Transaction
+    dflt         IS A DefaultEvent
+
+-- =============================================================================
+§§ `Cross-Default Logic`
+-- =============================================================================
+
+-- Main entry point: find all transaction IDs implicated by cross-defaults.
+--
+-- Algorithm (per IFEMA §5(x)):
+-- 1. Find all master agreements where the defaulting party is a counterparty
+-- 2. For each such agreement, check if the default amount exceeds the threshold
+-- 3. If threshold exceeded, ALL transactions under that agreement are implicated
+-- 4. Return the implicated transaction IDs (excluding the original default)
+@export default
+GIVEN input IS A CrossDefaultInput
+GIVETH A LIST OF STRING
+findCrossDefaults input MEANS
+    `implicated transactions`
+        (input's transactions)
+        (`cross defaulted agreements` (input's agreements) (input's dflt))
+
+-- Find agreement IDs where cross-default is triggered.
+-- An agreement is cross-defaulted when:
+--   (a) the defaulting party is a counterparty to the agreement, AND
+--   (b) the default amount exceeds the agreement's threshold
+GIVEN agreements IS A LIST OF Agreement
+      dflt IS A DefaultEvent
+GIVETH A LIST OF STRING
+`cross defaulted agreements` agreements dflt MEANS
+    CONSIDER agreements
+    WHEN EMPTY THEN EMPTY
+    WHEN head FOLLOWED BY tail THEN
+        IF `is cross defaulted` head dflt
+        THEN (head's agreementId) FOLLOWED BY (`cross defaulted agreements` tail dflt)
+        ELSE `cross defaulted agreements` tail dflt
+
+-- Check whether a single agreement is cross-defaulted by this event.
+-- IFEMA §5(x): cross-default on Specified Indebtedness when amount
+-- exceeds the Threshold Amount specified in Part VIII of the Schedule.
+GIVEN agreement IS A Agreement
+      dflt IS A DefaultEvent
+GIVETH A BOOLEAN
+`is cross defaulted` agreement dflt MEANS
+    partyInvolved AND thresholdExceeded
+    WHERE
+        partyInvolved MEANS
+            `party is in agreement` (dflt's defaultingParty) agreement
+        thresholdExceeded MEANS
+            (dflt's amount) AT LEAST (agreement's threshold)
+
+-- Check whether a party is a counterparty to an agreement.
+GIVEN party IS A STRING
+      agreement IS A Agreement
+GIVETH A BOOLEAN
+`party is in agreement` party agreement MEANS
+    (party EQUALS (agreement's partyA))
+    OR (party EQUALS (agreement's partyB))
+
+-- =============================================================================
+§§ `Transaction Collection`
+-- =============================================================================
+
+-- Collect all transaction IDs under the cross-defaulted agreements.
+GIVEN transactions IS A LIST OF Transaction
+      crossDefaultedAgreementIds IS A LIST OF STRING
+GIVETH A LIST OF STRING
+`implicated transactions` transactions crossDefaultedAgreementIds MEANS
+    CONSIDER transactions
+    WHEN EMPTY THEN EMPTY
+    WHEN head FOLLOWED BY tail THEN
+        IF `is in list` (head's agreementId) crossDefaultedAgreementIds
+        THEN (head's transactionId)
+             FOLLOWED BY (`implicated transactions` tail crossDefaultedAgreementIds)
+        ELSE `implicated transactions` tail crossDefaultedAgreementIds
+
+-- =============================================================================
+§§ `Utility`
+-- =============================================================================
+
+-- Check if a string is in a list of strings.
+GIVEN item IS A STRING
+      lst IS A LIST OF STRING
+GIVETH A BOOLEAN
+`is in list` item lst MEANS
+    CONSIDER lst
+    WHEN EMPTY THEN FALSE
+    WHEN head FOLLOWED BY tail THEN
+        IF item EQUALS head
+        THEN TRUE
+        ELSE `is in list` item tail
+
+-- =============================================================================
+§§ `Test Scenarios`
+-- =============================================================================
+
+-- Scenario: BankA defaults on TX-1 (amount 75000).
+-- MA-1 (BankA-BankB, threshold 100000): NOT cross-defaulted (75000 < 100000)
+-- MA-2 (BankA-BankC, threshold 50000):  cross-defaulted (75000 >= 50000)
+-- MA-3 (BankB-BankC, threshold 200000): NOT involved (BankA not a party)
+-- Expected: TX-3, TX-4 (transactions under MA-2)
+
+DECIDE `test agmt 1` IS Agreement WITH
+    agreementId IS "MA-1"
+    partyA IS "BankA"
+    partyB IS "BankB"
+    threshold IS 100000
+
+DECIDE `test agmt 2` IS Agreement WITH
+    agreementId IS "MA-2"
+    partyA IS "BankA"
+    partyB IS "BankC"
+    threshold IS 50000
+
+DECIDE `test agmt 3` IS Agreement WITH
+    agreementId IS "MA-3"
+    partyA IS "BankB"
+    partyB IS "BankC"
+    threshold IS 200000
+
+DECIDE `test agreements` IS LIST `test agmt 1`, `test agmt 2`, `test agmt 3`
+
+DECIDE `test tx 1` IS Transaction WITH
+    transactionId IS "TX-1"
+    agreementId IS "MA-1"
+    amount IS 500000
+
+DECIDE `test tx 2` IS Transaction WITH
+    transactionId IS "TX-2"
+    agreementId IS "MA-1"
+    amount IS 300000
+
+DECIDE `test tx 3` IS Transaction WITH
+    transactionId IS "TX-3"
+    agreementId IS "MA-2"
+    amount IS 400000
+
+DECIDE `test tx 4` IS Transaction WITH
+    transactionId IS "TX-4"
+    agreementId IS "MA-2"
+    amount IS 200000
+
+DECIDE `test tx 5` IS Transaction WITH
+    transactionId IS "TX-5"
+    agreementId IS "MA-3"
+    amount IS 600000
+
+DECIDE `test transactions` IS LIST `test tx 1`, `test tx 2`, `test tx 3`, `test tx 4`, `test tx 5`
+
+DECIDE `test default` IS DefaultEvent WITH
+    transactionId IS "TX-1"
+    defaultingParty IS "BankA"
+    amount IS 75000
+
+DECIDE `test input` IS CrossDefaultInput WITH
+    agreements IS `test agreements`
+    transactions IS `test transactions`
+    dflt IS `test default`
+
+-- Expected: TX-3, TX-4 (only MA-2 cross-defaulted, threshold 50000 < 75000)
+#EVAL findCrossDefaults `test input`
+
+-- Scenario 2: Higher default amount triggers more cross-defaults
+DECIDE `test default high` IS DefaultEvent WITH
+    transactionId IS "TX-1"
+    defaultingParty IS "BankA"
+    amount IS 150000
+
+DECIDE `test input high` IS CrossDefaultInput WITH
+    agreements IS `test agreements`
+    transactions IS `test transactions`
+    dflt IS `test default high`
+
+-- Expected: TX-1, TX-2, TX-3, TX-4 (both MA-1 and MA-2 cross-defaulted)
+#EVAL findCrossDefaults `test input high`
+
+-- =============================================================================
+-- End of Cross-Default Detection
+-- =============================================================================
