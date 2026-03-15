@@ -209,6 +209,16 @@ The L4 toolchain also generates state machine diagrams directly from the regulat
 
 These diagrams are auto-generated from the L4 source — they are not hand-drawn. When the legal logic changes, the diagrams update automatically.
 
+### NetworkX Integration: Visualizing the Cascade
+
+The `demo_networkx_crossdefault.py` script generates Mark's interbank network using `fxnet.py`, assigns IFEMA threshold amounts, simulates a bank default, and calls the L4 API. Here is the output visualized:
+
+| Master Agreement Network | FX Transaction Network |
+|:-:|:-:|
+| ![Master Agreements](doc/diagrams/networkx-master-agreements.png) | ![Transactions](doc/diagrams/networkx-transactions.png) |
+
+Bank 1 (red node) defaults. Red edges show cross-defaulted agreements/transactions where the default amount exceeds the IFEMA threshold. Gray edges show agreements where the threshold was not exceeded, and light gray shows unrelated agreements.
+
 ### Why this matters for the ACTUS simulation
 
 This endpoint is the **L4 Legal API** in the four-component architecture. It answers the legal question: *"Given a default event, which counterparties have actionable cross-default claims, and over which transactions?"*
