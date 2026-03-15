@@ -108,7 +108,7 @@ The cross-default algorithm:
 3. Collect all transaction IDs under those agreements
 4. Return the list
 
-The JSON API is backward-compatible — field names are unchanged, so the Python wrapper and Mark's notebook require no modifications.
+The API boundary types use the same JSON field names (`agreementId`, `partyA`, `partyB`, `threshold`, etc.) as the Python wrapper and Mark's notebook expect, so the L4 refactoring is transparent to callers.
 
 ### Python Bridge: find_cross_defaults.py
 
