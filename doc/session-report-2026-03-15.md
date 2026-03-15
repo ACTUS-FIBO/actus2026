@@ -118,7 +118,9 @@ Mark's working approach in his notebook: calling curl via `subprocess.run()`, wh
 
 ### ACTUS Integration
 
-The ACTUS Docker stack (`quickstart-docker-actus-rf20.yml`) provides:
+We brought up the full ACTUS Docker stack locally (`quickstart-docker-actus-rf20.yml`) and verified that FXOUT contract evaluation works end-to-end. The `actus_l4_bridge.py` script calls both the L4 REST API (remote, at dev.jl4.legalese.com) and the ACTUS contract server (local Docker) to demonstrate the complete four-component pipeline.
+
+The ACTUS Docker stack provides:
 
 - **:8083** — ACTUS contract server (Java/Spring Boot, actus-server-rf20)
 - **:8082** — Risk factor server (actus-riskserver-ce)
