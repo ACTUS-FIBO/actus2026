@@ -78,7 +78,48 @@ DECLARE NettingInput HAS
 GIVEN input IS A NettingInput
 GIVETH A LIST OF CurrencyNetting
 computeCloseOutNetting input MEANS
-    `net by currency` (input's currencies) (input's payoffs)
+    `net by currency` (`resolve currencies` (input's currencies) (input's payoffs)) (input's payoffs)
+
+-- Use caller-provided currencies if non-empty; otherwise derive from payoffs.
+-- The derivation uses local nub+map (O(n·k) where k = distinct currencies)
+-- rather than the naive recursive dedup that caused O(2^n) blowup.
+GIVEN provided IS A LIST OF STRING
+      payoffs IS A LIST OF PayoffEvent
+GIVETH A LIST OF STRING
+`resolve currencies` provided payoffs MEANS
+    CONSIDER provided
+    WHEN EMPTY THEN `nub strings` (`extract currencies` payoffs)
+    WHEN head FOLLOWED BY tail THEN provided
+
+-- Extract currency field from each payoff (equivalent to: map (.currency) payoffs)
+GIVEN payoffs IS A LIST OF PayoffEvent
+GIVETH A LIST OF STRING
+`extract currencies` payoffs MEANS
+    CONSIDER payoffs
+    WHEN EMPTY THEN EMPTY
+    WHEN head FOLLOWED BY tail THEN
+        (head's currency) FOLLOWED BY (`extract currencies` tail)
+
+-- Remove duplicate strings (equivalent to: nub, using deleteBy with equality)
+GIVEN lst IS A LIST OF STRING
+GIVETH A LIST OF STRING
+`nub strings` lst MEANS
+    CONSIDER lst
+    WHEN EMPTY THEN EMPTY
+    WHEN head FOLLOWED BY tail THEN
+        head FOLLOWED BY (`nub strings` (`remove string` head tail))
+
+-- Remove all occurrences of a string from a list
+GIVEN item IS A STRING
+      lst IS A LIST OF STRING
+GIVETH A LIST OF STRING
+`remove string` item lst MEANS
+    CONSIDER lst
+    WHEN EMPTY THEN EMPTY
+    WHEN head FOLLOWED BY tail THEN
+        IF item EQUALS head
+        THEN `remove string` item tail
+        ELSE head FOLLOWED BY (`remove string` item tail)
 
 -- =============================================================================
 §§ `Per-Currency Netting`
@@ -233,6 +274,15 @@ GIVETH A NUMBER
 
 -- Expected: GBP net +1M (NDP receives), USD net -1.25M (NDP pays)
 #EVAL computeCloseOutNetting `test netting input`
+
+-- Test fallback: empty currencies list → derive from payoffs via nub+map
+`test netting input no currencies` MEANS NettingInput WITH
+    defaultingPartyId IS "254900J6B390XMPVLV82"
+    currencies IS EMPTY
+    payoffs IS `test payoffs`
+
+-- Expected: same result as above
+#EVAL computeCloseOutNetting `test netting input no currencies`
 
 -- =============================================================================
 -- End of Close-Out Netting API
