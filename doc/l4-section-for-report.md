@@ -86,7 +86,9 @@ Conditional on an initial default event by one specific bank, we query the FIBO 
 
 ### What FIBO provides
 
-The FIBO ontology (Elisa Kendall's SEC-215 branch) maps each bank's Legal Entity Identifier (LEI) to its regulatory relationships. The path through the ontology involves three hops:
+Recent additions to FIBO, available at https://github.com/edmcouncil/fibo/, to support ACTUS include: (1) complete coverage for the ACTUS Taxonomy with mapping from ACTUS to the FIBO-equivalent contracts at a high level in ACTUSTaxonomy.rdf, (2) complete representation of the ACTUS data dictionary, in ACTUSContractTerms.rdf, and (3) a preliminary mapping from some of the data dictionary elements to their equivalent terms in FIBO, in ACTUSTermApplicabilityMapping.rdf. Test queries for various examples are planned for an upcoming release of FIBO, but these 3 ontologies will be published in the 2026Q1 release, planned for the week of 30 March 2026. Additional work planned includes completion of the mapping for applicability rules, the addition of mappings for contractual events needed to drive ACTUS simulations, and additional examples to show FIBO users how to take advantage of the combined capabilities.
+
+For the purposes of this demonstration, the FIBO ontology also maps each bank's Legal Entity Identifier (LEI) to its regulatory relationships. The example banks and relationships used for demostration purposes have been added to the FIBO Financial Business and Commerce (FBC) module, under FunctionalEntities, to (1) EURegulatoryAgencies.rdf and EUFinancialServicesEntitiesIndividuals.rdf, under EuropeanEntities for UK/EU entities, and to (2) to USRegulatoryAgencies.rdf and USExampleIndividuals.rdf, under NorthAmericanEntities, for the US. The path through the ontology involves three hops:
 
 ```
 LEI Individual → identifies → Legal Entity ← isPlayedBy ← Functional Entity → isRegulatedBy → Regulator
@@ -100,7 +102,7 @@ The regulatory query is served via a lightweight SPARQL endpoint deployed at:
 
 **`https://dev.jl4.legalese.com/sparql/`**
 
-This loads Elisa's SEC-215 FIBO data (~3,500 triples from 5 RDF files) into an in-memory rdflib graph and serves standard SPARQL queries over HTTPS. The endpoint accepts queries via URL parameter:
+This loads FIBO data (~3,500 triples from 5 RDF files) into an in-memory rdflib graph and serves standard SPARQL queries over HTTPS. The endpoint accepts queries via URL parameter:
 
 ```
 GET https://dev.jl4.legalese.com/sparql/?query=
@@ -118,7 +120,7 @@ GET https://dev.jl4.legalese.com/sparql/?query=
   } ORDER BY ?bankName ?regulator
 ```
 
-This returns 32 results covering all 10 EU/GB banks with their regulators (FCA, PRA, EBA, ECB). US regulatory relationships (SEC, OCC, FDIC, Federal Reserve) are being added.
+This returns 32 results covering all 10 EU/GB banks with their regulators (FCA, PRA, EBA, ECB). US regulatory relationships (SEC, OCC, FDIC, Federal Reserve) for the 10 example US banks are in work, with several available now. 
 
 ### Data coverage
 
@@ -139,13 +141,13 @@ The integration of ACTUS contract models into FIBO provides the ontological grou
 
 | ACTUS Concept | FIBO Representation |
 |---------------|-------------------|
-| FXOUT contract type | `fibo-der-fx:CurrencyForwardOutright` |
-| Contract parties (by LEI) | `fibo-fbc-fct-fse:FinancialServiceProvider` identified by `cmns-id:LegalEntityIdentifier` |
-| Master agreement | `fibo-der-fx:ForeignExchangeMasterAgreement` (references IFEMA template) |
-| Settlement netting | `fibo-der-fx:ForeignExchangeSettlementNettingProvision` |
+| FXOUT contract type | `fibo-der-drc-cur:CurrencyForwardOutright` |
+| Contract parties (by LEI) | `fibo-fbc-fct-fse:FinancialServiceProvider`  is identified by `fibo-be-le-lei:LegalEntityIdentifier` |
+| Master agreement | `fibo-der-drc-cur:ForeignExchangeMasterAgreement` (references IFEMA template) |
+| Settlement netting | `fibo-der-drc-cur:ForeignExchangeSettlementNettingProvision` |
 | Credit event / default | `fibo-fbc-dae-cre:FailureToPay` |
 
-Elisa's SEC-215 branch adds individual bank entities with their LEIs, designated offices, functional roles (commercial bank, investment bank, swap dealer), and regulatory relationships. This allows the system to resolve a bank's LEI to its regulators — the query that drives the FIBO component of the stress test.
+The example data adds individual bank entities with their LEIs, designated offices, functional roles (commercial bank, investment bank, swap dealer), and regulatory relationships. This allows the system to resolve a bank's LEI to its regulators — the query that drives the FIBO component of the stress test.
 
 The ACTUS-examples.ttl file in the FIBO repository contains a real FX master agreement example (HSBC/Infosonics, sourced from SEC EDGAR filings), demonstrating that the FIBO ontology can represent actual financial contracts with ACTUS terms attached.
 
