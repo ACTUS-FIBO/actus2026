@@ -40,7 +40,7 @@ banks_shortlist = [
     {'LEI':'851WYGNLUQLFZBSYGB56', 'REGCTRY':'GB', 'VENUE':'London', 'NAME':'Commerzbank AG'},
     {'LEI':'3TK20IVIUJ8J3ZU0QE75', 'REGCTRY':'GB', 'VENUE':'London', 'NAME':'ING Bank NV'},
     {'LEI':'K6Q0W1PS1L1O4IQL9C32', 'REGCTRY':'GB', 'VENUE':'London', 'NAME':'JP Morgan Securities'},
-    {'LEI':'4PQUHN3JPF8RN41MR208', 'REGCTRY':'GB', 'VENUE':'London', 'NAME':'Morgan Stanley & Co. International plc'},
+    {'LEI':'4PQUHN3JPFGFNF3BB653', 'REGCTRY':'GB', 'VENUE':'London', 'NAME':'Morgan Stanley & Co. International plc'},
     {'LEI':'RR3QWICWWIPCS8A4S074', 'REGCTRY':'GB', 'VENUE':'London', 'NAME':'NatWest Markets Plc '},
     {'LEI':'213800O66553ESU7RD35', 'REGCTRY':'GB', 'VENUE':'London', 'NAME':'Société Générale'},
     {'LEI':'RILFO74KP1CM8P6PCT96', 'REGCTRY':'GB', 'VENUE':'London', 'NAME':'Standard Chartered Bank'},
