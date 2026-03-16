@@ -17,13 +17,13 @@ import fx_contracts as fxc
 
 CFG = dict()
 CFG['rand_seed'] = 1111       # Set to an int value for repeatable results
-CFG['barabalb_n'] = 15
+CFG['barabalb_n'] = 7
 CFG['barabalb_m'] = 2
 CFG['mstagmt_peri_n'] = 5
 CFG['mstagmt_peri_antipref'] = 2
 CFG['deal_size_mu'] = 1.0
 CFG['deal_size_sg'] = 1.0
-CFG['trade_count'] = 80
+CFG['trade_count'] = 50
 CFG['trade_corefrac'] = 3
 CFG['mastmerge_min_cc'] = 1
 CFG['mastmerge_min_cp'] = 1
@@ -122,17 +122,17 @@ def gen_master_agreements(CFG, pfx=''):
     return mast
 
 
-def augment_fibo(mast):
+def augment_fibo(mast, banks=banks_shortlist):
     "Augments a network of master agreement (mast) by adding node attributes for FIBO"
-    if len(mast.nodes()) > len(banks_shortlist):
-        raise ValueError("Network of master agreements (mast) has more nodes than the list of banks (banks_shortlist)")
-    rd.shuffle(banks_shortlist)
+    if len(mast.nodes()) > len(banks):
+        raise ValueError("Network of master agreements (mast) has more nodes than the list of banks (banks)")
+    rd.shuffle(banks)
     idx = 0
     for a,d in mast.nodes(data=True):
-        d['lei'] = banks_shortlist[idx]["LEI"]
-        d['name'] = banks_shortlist[idx]["NAME"]
-        d['regctry'] = banks_shortlist[idx]["REGCTRY"]
-        d['venue'] = banks_shortlist[idx]["VENUE"]
+        d['lei'] = banks[idx]["LEI"]
+        d['name'] = banks[idx]["NAME"]
+        d['regctry'] = banks[idx]["REGCTRY"]
+        d['venue'] = banks[idx]["VENUE"]
         idx = idx + 1
     return mast
 
