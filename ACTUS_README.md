@@ -46,16 +46,14 @@ There is a useful [ACTUS quick-start guide](https://documentation.actusfrf.org/d
 
   4. Shakedown cruise:  Follow the steps in the [quick-start guide](https://documentation.actusfrf.org/docs/quickstart) for "**Populating the Risk Factor Database**" and "**Running a Sample ACTUS Simulation**" to confirm that everything is running smoothly. 
 
-  5. *Assuming* the shakedown cruise went well, find the name of your MongoDB container: 
-
+  5. Cleanup: *Assuming* the shakedown cruise went well, find the name of your MongoDB container from the docker process table, and then clean up all the shakedown entries by dropping the relevant mongodb database: 
+```
         $ sudo docker ps 
         CONTAINER ID   IMAGE                                        COMMAND                  CREATED         STATUS         PORTS                                             NAMES
         b4345098e8b8   actusfrf/actus-riskserver-ce:v1.1.1.build1   "/__cacert_entrypoin…"   8 minutes ago   Up 8 minutes   0.0.0.0:8082->8082/tcp, [::]:8082->8082/tcp       quickstart-docker-actus-rf20_actus-riskserver-ce_1
         26cd9f03644f   actusfrf/actus-server-rf20:v1.1.1.build1     "/__cacert_entrypoin…"   8 minutes ago   Up 8 minutes   0.0.0.0:8083->8083/tcp, [::]:8083->8083/tcp       quickstart-docker-actus-rf20_actus-server-rf20_1
         f5fdbb7e1cbd   mongodb/mongodb-community-server:6.0-ubi8    "python3 /usr/local/…"   8 minutes ago   Up 8 minutes   0.0.0.0:27018->27017/tcp, [::]:27018->27017/tcp   quickstart-docker-actus-rf20_mongodb_1
-        
-     ... and clean up all those shakedown entries by dropping the database:
-
+```
         sudo docker exec -it quickstart-docker-actus-rf20_mongodb_1 mongosh --port 27017 --eval "db.getSiblingDB('actus').dropDatabase()"
 
 
@@ -78,3 +76,12 @@ On Debian Linux, system-wide installation of pip packages is strongly discourage
   3. Within the activated venv -- your prompt should show a `(.venv)` prefix -- install the Awesome Actus Library:
 
          ./.venv/bin/pip3 install awesome-actus-lib
+
+  4. Run `python3` and import the Awesome Actus Library (AAL) (note the underscores instead of hyphens):
+
+         >>> import awesome_actus_lib as aal
+
+  5. If you want to run AAL in a Jupyter Notebook, you need to install jupyter within the virtual enviroment, and register the virtual environment as a kernel candidate (be careful to then choose that new kernel in the Jupyter dropdown):
+
+         ./.venv/bin/pip3 install ipykernel
+         python3 -m ipykernel install --user --name=actus_venv_kernel --display-name="ACTUS Jupyter"
