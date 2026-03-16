@@ -213,7 +213,6 @@ def augment_actus(mast, tran):
         tran[a][b][k]['businessDayConvention'] = "SCF"
         tran[a][b][k]['contractDealDate'] = deal_date_str
 
-
         if (idx > 0):
             # If this is a forward transaction (idx>0), then we will create an offsetting spot trade to turn it into a FX swap
             term_date = deal_date + datetime.timedelta(days=leads[0])
