@@ -74,9 +74,9 @@ def random_default_by_lei(mast, tran, lei):
     trans_list = [(u, v, k) for u, v, k, d in tran.edges(data=True, keys=True) if d['mast_id'] in mast_uids]
     (u, v, k) = rd.choice(trans_list)
     dflt_data = tran.get_edge_data(u, v, k)
-    dflt_max = dflt_data['notional_principal']
+    dflt_max = dflt_data['notionalPrincipal']
     dflt_amt = min(dflt_max, round(rd.randint(1000, 100000), -3))
-    return (dflt_data['contract_id'], lei, dflt_amt)
+    return (dflt_data['contractID'], lei, dflt_amt)
 
 def gen_master_agreements(CFG, pfx=''):
 
@@ -185,18 +185,34 @@ def augment_actus(mast, tran):
         uid = uuid.uuid1()
 
         # Add the basic ACTUS attributes to the tran edge
-        tran[a][b][k]['mast_id'] = mast[a][b]['uid']               # ID of the master agreement governing this transaction
-        tran[a][b][k]['contract_deal_date'] = deal_date_str        # Date when parties legally agreed to the deal
-        tran[a][b][k]['status_date'] = deal_date_str               # As-of date for valuation or state calculations (typically between status and termination dates, inclusive)
-        tran[a][b][k]['termination_date'] = term_date_str          # Final settlement/maturity date
-        tran[a][b][k]['notional_principal'] = notional             # Amount of first currency (currency) to deliver
-        tran[a][b][k]['futures_price'] = lead_rate                 # Agreed-upon exchange rate
-        tran[a][b][k]['legal_entity_id'] = mast.nodes[a]["lei"]    # Entity reporting the transaction
-        tran[a][b][k]['contract_role'] = "RPA"                     # Is reporting bank buyer (RPA=real per asset) or seller (RPL=real per liability) of the "Base" currency
-        tran[a][b][k]['currency'] = "GBP"                          # The "Base" currency (round-amount notional)
-        tran[a][b][k]['currency_2'] = "USD"                        # The "Quote" currency (derived amount)
-        tran[a][b][k]['calendar'] = cal                            # Financial calendar (NC, TARGET, USNY, GBLO, CHZH, etc.)
-        tran[a][b][k]['bdc'] = "SCF"                               # Business day convention: Following (F), Preceding (P), Modified Following (MF), Modified Preceding (MP), or "Shift-Calc" (SC) versions of these to adjust interest accruals too (SCF, SCP, SCMF, SCMP)
+        # tran[a][b][k]['mast_id'] = mast[a][b]['uid']               # ID of the master agreement governing this transaction
+        # tran[a][b][k]['contract_deal_date'] = deal_date_str        # Date when parties legally agreed to the deal
+        # tran[a][b][k]['status_date'] = deal_date_str               # As-of date for valuation or state calculations (typically between status and termination dates, inclusive)
+        # tran[a][b][k]['termination_date'] = term_date_str          # Final settlement/maturity date
+        # tran[a][b][k]['notional_principal'] = notional             # Amount of first currency (currency) to deliver
+        # tran[a][b][k]['futures_price'] = lead_rate                 # Agreed-upon exchange rate
+        # tran[a][b][k]['legal_entity_id'] = mast.nodes[a]["lei"]    # Entity reporting the transaction
+        # tran[a][b][k]['contract_role'] = "RPA"                     # Is reporting bank buyer (RPA=real per asset) or seller (RPL=real per liability) of the "Base" currency
+        # tran[a][b][k]['currency'] = "GBP"                          # The "Base" currency (round-amount notional)
+        # tran[a][b][k]['currency_2'] = "USD"                        # The "Quote" currency (derived amount)
+        # tran[a][b][k]['calendar'] = cal                            # Financial calendar (NC, TARGET, USNY, GBLO, CHZH, etc.)
+        # tran[a][b][k]['bdc'] = "SCF"                               # Business day convention: Following (F), Preceding (P), Modified Following (MF), Modified Preceding (MP), or "Shift-Calc" (SC) versions of these to adjust interest accruals too (SCF, SCP, SCMF, SCMP)
+        tran[a][b][k]['mast_id'] = mast[a][b]['uid']
+        tran[a][b][k]['contractType'] = "FXOUT"
+        tran[a][b][k]['statusDate'] = deal_date_str
+        tran[a][b][k]['contractRole'] = "RPA"
+        tran[a][b][k]['creatorID'] = mast.nodes[a]["lei"]
+        tran[a][b][k]['legalEntityId'] = mast.nodes[a]["lei"]
+        tran[a][b][k]['counterpartyID'] = mast.nodes[b]["lei"]
+        tran[a][b][k]['currency'] = "GBP"
+        tran[a][b][k]['currency2'] = "USD"
+        tran[a][b][k]['notionalPrincipal'] = notional
+        tran[a][b][k]['notionalPrincipal2'] = notional * lead_rate
+        tran[a][b][k]['maturityDate'] = term_date_str
+        tran[a][b][k]['calendar'] = cal
+        tran[a][b][k]['businessDayConvention'] = "SCF"
+        tran[a][b][k]['contractDealDate'] = deal_date_str
+
 
         if (idx > 0):
             # If this is a forward transaction (idx>0), then we will create an offsetting spot trade to turn it into a FX swap
@@ -207,23 +223,40 @@ def augment_actus(mast, tran):
             lead_rate = rates[0] * spot_rate
             cal = "USNY" if mast.nodes[b]["regctry"]=="US" else "GBLO"
             k0 = new_spot_legs.add_edge(b,a)
-            new_spot_legs[b][a][k0]['mast_id'] = mast[a][b]['uid']             # ID of the master agreement governing this transaction
-            new_spot_legs[b][a][k0]['contract_deal_date'] = deal_date_str      # Date when parties legally agreed to the deal
-            new_spot_legs[b][a][k0]['status_date'] = deal_date_str             # As-of date for valuation or state calculations (typically between status and termination dates, inclusive)
-            new_spot_legs[b][a][k0]['termination_date'] = term_date_str        # Final settlement/maturity date
-            new_spot_legs[b][a][k0]['notional_principal'] = notional           # Amount of first currency (currency) to deliver
-            new_spot_legs[b][a][k0]['futures_price'] = lead_rate               # Agreed-upon exchange rate
-            new_spot_legs[b][a][k0]['legal_entity_id'] = mast.nodes[b]["lei"]  # Entity reporting the transaction
-            new_spot_legs[b][a][k0]['contract_role'] = "RPA"                   # Is reporting bank buyer (RPA=real per asset) or seller (RPL=real per liability) of the "Base" currency
-            new_spot_legs[b][a][k0]['currency'] = "GBP"                        # The "Base" currency (round-amount notional)
-            new_spot_legs[b][a][k0]['currency_2'] = "USD"                      # The "Quote" currency (derived amount)
-            new_spot_legs[b][a][k0]['calendar'] = cal                          # Financial calendar (NC, TARGET, USNY, GBLO, CHZH, etc.)
-            new_spot_legs[b][a][k0]['bdc'] = "SCF"                             # Business day convention: Following (F), Preceding (P), Modified Following (MF), Modified Preceding (MP), or "Shift-Calc" (SC) versions of these to adjust interest accruals too (SCF, SCP, SCMF, SCMP)
-            new_spot_legs[b][a][k0]['contract_id'] = f"spot:uuid:{uid}"        # Unique ID for the spot leg instance
-            tran[a][b][k]['contract_id'] = f"fwd{idx}:uuid:{uid}" # Unique ID for the contract instance
+
+            # new_spot_legs[b][a][k0]['mast_id'] = mast[a][b]['uid']             # ID of the master agreement governing this transaction
+            # new_spot_legs[b][a][k0]['contract_deal_date'] = deal_date_str      # Date when parties legally agreed to the deal
+            # new_spot_legs[b][a][k0]['status_date'] = deal_date_str             # As-of date for valuation or state calculations (typically between status and termination dates, inclusive)
+            # new_spot_legs[b][a][k0]['termination_date'] = term_date_str        # Final settlement/maturity date
+            # new_spot_legs[b][a][k0]['notional_principal'] = notional           # Amount of first currency (currency) to deliver
+            # new_spot_legs[b][a][k0]['futures_price'] = lead_rate               # Agreed-upon exchange rate
+            # new_spot_legs[b][a][k0]['legal_entity_id'] = mast.nodes[b]["lei"]  # Entity reporting the transaction
+            # new_spot_legs[b][a][k0]['contract_role'] = "RPA"                   # Is reporting bank buyer (RPA=real per asset) or seller (RPL=real per liability) of the "Base" currency
+            # new_spot_legs[b][a][k0]['currency'] = "GBP"                        # The "Base" currency (round-amount notional)
+            # new_spot_legs[b][a][k0]['currency_2'] = "USD"                      # The "Quote" currency (derived amount)
+            # new_spot_legs[b][a][k0]['calendar'] = cal                          # Financial calendar (NC, TARGET, USNY, GBLO, CHZH, etc.)
+            # new_spot_legs[b][a][k0]['bdc'] = "SCF"                             # Business day convention: Following (F), Preceding (P), Modified Following (MF), Modified Preceding (MP), or "Shift-Calc" (SC) versions of these to adjust interest accruals too (SCF, SCP, SCMF, SCMP)
+            new_spot_legs[b][a][k0]['contractID'] = f"spot:uuid:{uid}"        # Unique ID for the spot leg instance
+            new_spot_legs[b][a][k0]['mast_id'] = mast[a][b]['uid']
+            new_spot_legs[b][a][k0]['contractType'] = "FXOUT"
+            new_spot_legs[b][a][k0]['statusDate'] = deal_date_str
+            new_spot_legs[b][a][k0]['contractRole'] = "RPA"
+            new_spot_legs[b][a][k0]['creatorID'] = mast.nodes[a]["lei"]
+            new_spot_legs[b][a][k0]['legalEntityId'] = mast.nodes[b]["lei"]
+            new_spot_legs[b][a][k0]['counterpartyID'] = mast.nodes[a]["lei"]
+            new_spot_legs[b][a][k0]['currency'] = "GBP"
+            new_spot_legs[b][a][k0]['currency2'] = "USD"
+            new_spot_legs[b][a][k0]['notionalPrincipal'] = notional
+            new_spot_legs[b][a][k0]['notionalPrincipal2'] = notional * lead_rate
+            new_spot_legs[b][a][k0]['maturityDate'] = term_date_str
+            new_spot_legs[b][a][k0]['calendar'] = cal
+            new_spot_legs[b][a][k0]['businessDayConvention'] = "SCF"
+            new_spot_legs[b][a][k0]['contractDealDate'] = deal_date_str
+
+            tran[a][b][k]['contractID'] = f"fwd{idx}:uuid:{uid}" # Unique ID for the contract instance
         else:
             # This is just a spot FX contract, with no forward swap leg
-            tran[a][b][k]['contract_id'] = f"spot:uuid:{uid}" # Unique ID for the contract instance
+            tran[a][b][k]['contractID'] = f"spot:uuid:{uid}" # Unique ID for the contract instance
 
     # Copy the new spot legs into the main transaction network (tran)
     tran.add_edges_from(new_spot_legs.edges(data=True))
