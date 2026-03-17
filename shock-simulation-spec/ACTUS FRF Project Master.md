@@ -48,7 +48,7 @@ Let's encode the thing in each of our various tools, and record the process by w
 
 **From:** Mark Flood \<mark.flood@probanker.com\>  
 **Sent:** Friday, February 6, 2026 8:20:07 AM  
-**To:** Matt Wilson \<MattWilson@simventions.com\>; Meng Weng Wong \<mengwong@legalese.com\>; Peter Rivett \<pete.rivett@federatedknowledge.com\>; Elisa Kendall \<ekendall@thematix.com\>  
+**To:** Matt Wilson \<MattWilson@simventions.com\>; Meng Weng Wong \<mengwong@legalese.com\>; Pete Rivett \<peter.rivett@intuitive.ai\>; Elisa Kendall \<ekendall@thematix.com\>  
 **Subject:** Re: \[External\] \- ACTUS Use Case \- design document
 
  

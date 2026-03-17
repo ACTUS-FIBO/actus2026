@@ -1,6 +1,6 @@
 # FIBO SPARQL Endpoint for Regulatory Data
 
-A lightweight SPARQL endpoint that serves Elisa's FIBO regulatory data (SEC-215 branch) over HTTP. Given a bank's LEI, you can query which regulators oversee it — FCA, PRA, EBA, ECB, etc.
+A lightweight SPARQL endpoint that serves relevant FIBO regulatory data over HTTP. Given a bank's LEI, you can query which regulators oversee it — FCA, PRA, EBA, ECB, etc.
 
 ## Quick Start
 
@@ -10,14 +10,11 @@ A lightweight SPARQL endpoint that serves Elisa's FIBO regulatory data (SEC-215 
 pip install rdflib flask
 ```
 
-You need a local clone of the FIBO repository with the SEC-215 branch checked out:
+You need a local clone of the FIBO repository:
 
 ```bash
 cd ~/src/edmcouncil/fibo
 git fetch upstream
-git checkout upstream/SEC-215 -- \
-  FBC/FunctionalEntities/EuropeanEntities/EuropeanFinancialServicesEntitiesIndividuals.rdf \
-  FBC/FunctionalEntities/EuropeanEntities/EURegulatoryAgencies.rdf
 ```
 
 ### Start the server
@@ -204,14 +201,14 @@ Note: `isRegulatedBy` is in the **Commons** namespace (`cmns-rlcmp`), not in the
 
 ## Data Coverage
 
-The endpoint loads data from Elisa's SEC-215 branch of the FIBO repository. Current coverage:
+The endpoint loads data from the FIBO repository. Current coverage:
 
 | Region | Banks with LEIs | Banks with regulators | Status |
 |--------|----------------|----------------------|--------|
 | EU/GB  | 10             | 10                   | Complete |
 | US     | Partial        | In progress          | ABN AMRO Securities, JPMorgan Chase done |
 
-EU banks each have 2-4 regulators (mix of UK and EU authorities). US regulatory relationships are being added by Elisa.
+EU banks each have 2-4 regulators (mix of UK and EU authorities). US regulatory relationships are being added.
 
 ## RDF Files Loaded
 

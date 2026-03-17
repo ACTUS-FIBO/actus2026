@@ -322,8 +322,7 @@ actusfrf/                                               |
   +-- actus-service/     (Java REST service)            |  to Python
                                                         |
 edmcouncil/fibo/                                        |
-  +-- ACTUS/             FIBO-ACTUS bridge (Pete/Elisa, |
-  |                      Elisa reviewing & completing)  |
+  +-- ACTUS/             FIBO-ACTUS bridge |
   |   ACTUSTaxonomy.rdf  contract types mapped to FIBO  |
   |   ACTUSContractTerms.rdf  data dictionary in OWL    |
   |   ACTUS-examples.ttl FX swap example (SEC EDGAR)    |
