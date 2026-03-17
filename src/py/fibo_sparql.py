@@ -2,8 +2,8 @@
 """
 fibo_sparql.py — Lightweight SPARQL endpoint for FIBO regulatory data.
 
-Loads FIBO RDF ontology files (from Elisa's SEC-215 branch) into an
-in-memory rdflib graph and serves SPARQL queries via a Flask HTTP endpoint.
+Loads FIBO RDF ontology files into an in-memory rdflib graph and 
+serves SPARQL queries via a Flask HTTP endpoint.
 
 Usage:
     python3 fibo_sparql.py [--port 7878] [--fibo-dir /path/to/fibo]
@@ -52,7 +52,7 @@ DEFAULT_FIBO_DIR = os.environ.get(
 )
 
 # RDF files to load (relative to FIBO root)
-# These are the files from SEC-215 that contain the regulatory data
+# These are the files from FIBO that contain the relevant regulatory data
 FIBO_RDF_FILES = [
     "FBC/FunctionalEntities/EuropeanEntities/EuropeanFinancialServicesEntitiesIndividuals.rdf",
     "FBC/FunctionalEntities/EuropeanEntities/EURegulatoryAgencies.rdf",
